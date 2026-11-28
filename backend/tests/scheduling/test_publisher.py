@@ -16,8 +16,8 @@ from unittest.mock import MagicMock
 import pytest
 from httpx import AsyncClient
 
-import pumpkit.scheduling.publish as publish_module
 import pumpkit.scheduling.service as scheduled_posts_service
+from pumpkit.core.analytics import Capture
 from pumpkit.scheduling.publisher import HEARTBEAT_FILE, run, run_pass
 from pumpkit.x_connection.x_publisher import (
     XNotReceivedError,
@@ -552,11 +552,9 @@ async def test_a_post_stuck_in_publishing_for_over_10_minutes_becomes_failed(
     subscribed,
     fake_x_publisher,
     fixed_clock,
-    monkeypatch,
+    fake_posthog,
     connect_x,
 ):
-    captured = MagicMock()
-    monkeypatch.setattr(publish_module, "posthog_client", captured)
     await connect_x()
     scheduled_post_id = await _schedule(client, post_with, "2026-10-10T12:02:00Z", "Stuck")
     fixed_clock.advance(timedelta(minutes=2))
@@ -574,16 +572,18 @@ async def test_a_post_stuck_in_publishing_for_over_10_minutes_becomes_failed(
     assert stuck["state"] == "failed"
     assert stuck["failed_reason"] == CHECK_X_REASON
     assert fake_x_publisher.published == []
-    captured.capture.assert_called_once_with(
-        "scheduled_post_failed",
-        distinct_id=subscribed.user_id,
-        properties={
-            "reason": "outcome_unknown",
-            "format": "post",
-            "part_count": 1,
-            "has_media": False,
-        },
-    )
+    assert fake_posthog.events("scheduled_post_failed") == [
+        Capture(
+            "scheduled_post_failed",
+            distinct_id=subscribed.user_id,
+            properties={
+                "reason": "outcome_unknown",
+                "format": "post",
+                "part_count": 1,
+                "has_media": False,
+            },
+        )
+    ]
 
 
 async def test_a_thread_stuck_in_publishing_after_part_1_fails_keeping_part_1_live(
@@ -627,11 +627,9 @@ async def test_a_post_stuck_in_publishing_with_its_part_live_becomes_published(
     subscribed,
     fake_x_publisher,
     fixed_clock,
-    monkeypatch,
+    fake_posthog,
     connect_x,
 ):
-    captured = MagicMock()
-    monkeypatch.setattr(publish_module, "posthog_client", captured)
     await connect_x()
     scheduled_post_id = await _schedule(client, post_with, "2026-10-10T12:02:00Z", "Went out")
     fixed_clock.advance(timedelta(minutes=2))
@@ -647,17 +645,19 @@ async def test_a_post_stuck_in_publishing_with_its_part_live_becomes_published(
     assert published["published_at"] == "2026-10-10T12:02:30Z"
     assert published["x_post_url"] == "https://x.com/i/web/status/1890000000000000777"
     assert fake_x_publisher.published == []
-    captured.capture.assert_called_once_with(
-        "scheduled_post_published",
-        distinct_id=subscribed.user_id,
-        properties={
-            "source": "final",
-            "destination": "profile",
-            "format": "post",
-            "part_count": 1,
-            "has_media": False,
-        },
-    )
+    assert fake_posthog.events("scheduled_post_published") == [
+        Capture(
+            "scheduled_post_published",
+            distinct_id=subscribed.user_id,
+            properties={
+                "source": "final",
+                "destination": "profile",
+                "format": "post",
+                "part_count": 1,
+                "has_media": False,
+            },
+        )
+    ]
 
 
 async def test_a_thread_stuck_in_publishing_with_every_part_live_becomes_published(
@@ -821,28 +821,28 @@ async def test_the_pass_tracks_what_it_publishes(
     subscribed,
     fake_x_publisher,
     fixed_clock,
-    monkeypatch,
+    fake_posthog,
     connect_x,
 ):
-    captured = MagicMock()
-    monkeypatch.setattr(publish_module, "posthog_client", captured)
     await connect_x()
     await _schedule_thread(client, post_with, "2026-10-10T12:02:00Z", ["One", "Two"])
     fixed_clock.advance(timedelta(minutes=2))
 
     await run_pass(db_session_maker, fake_x_publisher, file_storage, fixed_clock)
 
-    captured.capture.assert_called_once_with(
-        "scheduled_post_published",
-        distinct_id=subscribed.user_id,
-        properties={
-            "source": "final",
-            "destination": "profile",
-            "format": "thread",
-            "part_count": 2,
-            "has_media": False,
-        },
-    )
+    assert fake_posthog.events("scheduled_post_published") == [
+        Capture(
+            "scheduled_post_published",
+            distinct_id=subscribed.user_id,
+            properties={
+                "source": "final",
+                "destination": "profile",
+                "format": "thread",
+                "part_count": 2,
+                "has_media": False,
+            },
+        )
+    ]
 
 
 def test_the_publisher_process_maps_every_model_it_queries():

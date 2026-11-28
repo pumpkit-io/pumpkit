@@ -493,7 +493,7 @@ async def test_a_failed_revision_humanizer_is_stored_as_a_failed_attempt_and_rep
     response = await _feedback(client, post_id, "shorter")
 
     assert response.status_code == 202, response.text
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     assert (await latest_version(client, post_id))["number"] == 1
     post = await _stored_post(db, post_id)
     assert [a.status for a in post.attempts] == ["succeeded", "failed"]
@@ -520,7 +520,7 @@ async def test_a_post_blank_after_the_scrub_fails_the_attempt_and_uses_no_genera
     response = await _feedback(client, post_id, "shorter")
 
     assert response.status_code == 202, response.text
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     post = await _stored_post(db, post_id)
     assert [a.status for a in post.attempts] == ["succeeded", "failed"]
     assert await _generations_used(client) == used
