@@ -72,12 +72,12 @@ class PostHogClient:
     def merge(self, anonymous_id: str, user_id: str) -> None:
         """Make a browser's anonymous ID and a User ID one person in PostHog.
 
-        Sent as `$create_alias`, PostHog's documented server-side merge; a server `$identify` only sets properties.
+        Sent as `$create_alias` from the User ID with the anonymous ID as `alias`; a server `$identify` only sets properties.
         PostHog refuses the merge when the anonymous ID was itself identified before.
         """
         if not self._client:
             return
-        self._client.alias(previous_id=anonymous_id, distinct_id=user_id)
+        self._client.alias(previous_id=user_id, distinct_id=anonymous_id)
 
     def feature_enabled(
         self,

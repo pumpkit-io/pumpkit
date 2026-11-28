@@ -105,7 +105,7 @@ async def test_unexpected_magic_link_error_is_reported_and_lands_on_sign_in_fail
     assert opened.status_code == 303
     assert opened.headers["location"] == "http://localhost:5173/login?error=sign_in_failed"
     assert "refresh_token" not in browser.cookies
-    assert len(fake_posthog.exceptions) == 1
-    assert re.fullmatch(r"[0-9a-f]{8}", fake_posthog.exceptions[-1].properties["error_id"])
+    [reported] = fake_posthog.exceptions
+    assert re.fullmatch(r"[0-9a-f]{8}", reported.properties["error_id"])
     # The sign-in was rolled back: the User it created doesn't survive the failure.
     assert (await db.execute(select(func.count()).select_from(User))).scalar_one() == 0

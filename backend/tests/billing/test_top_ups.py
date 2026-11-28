@@ -363,7 +363,7 @@ async def test_a_top_up_expired_before_its_first_sync_sends_no_top_up_added(
     )
 
     assert response.status_code == 200
-    assert fake_posthog.events("top_up_added") == []
+    assert fake_posthog.captures == []
 
 
 async def test_a_top_up_refunded_before_its_first_sync_sends_no_top_up_added(
@@ -374,7 +374,7 @@ async def test_a_top_up_refunded_before_its_first_sync_sends_no_top_up_added(
     response = await _send(client, fake_billing, "evt_1", "charge.refunded", {"customer": "cus_1"})
 
     assert response.status_code == 200
-    assert fake_posthog.events("top_up_added") == []
+    assert fake_posthog.captures == []
 
 
 async def test_a_failed_top_up_sync_rolls_back_for_stripe_to_retry(
