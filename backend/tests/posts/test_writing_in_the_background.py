@@ -136,7 +136,7 @@ async def test_a_failed_write_charges_nothing_and_shows_the_post_not_written(
     assert post["status"] is None
     assert post["text"] is None
     assert await _generations_used(client) == 0
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
 
 
 async def test_a_write_older_than_the_timeout_shows_the_post_not_written(

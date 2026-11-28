@@ -4,8 +4,8 @@ import type { ReactElement } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 
 vi.mock('@/lib/navigation', () => ({ hardRedirect: vi.fn(), redirectTo: vi.fn() }));
-vi.mock('@/lib/analyticsConsent', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/analyticsConsent')>()),
+vi.mock('@/lib/analyticsClient', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/analyticsClient')>()),
   resetPostHog: vi.fn(),
 }));
 vi.mock('@/services/authService', () => ({

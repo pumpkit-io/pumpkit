@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 
 from posthog import Posthog
@@ -68,6 +69,16 @@ class PostHogClient:
             properties=dict(properties) if properties else None,
         )
 
+    def merge(self, anonymous_id: str, user_id: str) -> None:
+        """Make a browser's anonymous ID and a User ID one person in PostHog.
+
+        Sent as `$create_alias`, PostHog's documented server-side merge; a server `$identify` only sets properties.
+        PostHog refuses the merge when the anonymous ID was itself identified before.
+        """
+        if not self._client:
+            return
+        self._client.alias(previous_id=anonymous_id, distinct_id=user_id)
+
     def feature_enabled(
         self,
         key: str,
@@ -116,6 +127,72 @@ class PostHogClient:
             self._client.shutdown()
         except Exception:
             logger.exception("PostHog shutdown failed")
+
+
+@dataclass(frozen=True)
+class Capture:
+    event: str
+    distinct_id: str
+    properties: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Merge:
+    anonymous_id: str
+    user_id: str
+
+
+@dataclass(frozen=True)
+class Identify:
+    distinct_id: str
+    properties: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class CapturedException:
+    exception: BaseException
+    distinct_id: Optional[str]
+    properties: dict[str, Any]
+
+
+@dataclass
+class RecordingPostHog:
+    """Stands in for `posthog_client` in tests, recording what would reach PostHog."""
+
+    captures: list[Capture] = field(default_factory=list)
+    merges: list[Merge] = field(default_factory=list)
+    identifies: list[Identify] = field(default_factory=list)
+    exceptions: list[CapturedException] = field(default_factory=list)
+
+    def capture(
+        self,
+        event: str,
+        distinct_id: str,
+        properties: Optional[Mapping[str, Any]] = None,
+    ) -> None:
+        self.captures.append(Capture(event, distinct_id, dict(properties or {})))
+
+    def merge(self, anonymous_id: str, user_id: str) -> None:
+        self.merges.append(Merge(anonymous_id, user_id))
+
+    def identify(
+        self,
+        distinct_id: str,
+        properties: Optional[Mapping[str, Any]] = None,
+    ) -> None:
+        self.identifies.append(Identify(distinct_id, dict(properties or {})))
+
+    def capture_exception(
+        self,
+        exc: BaseException,
+        *,
+        distinct_id: Optional[str] = None,
+        properties: Optional[Mapping[str, Any]] = None,
+    ) -> None:
+        self.exceptions.append(CapturedException(exc, distinct_id, dict(properties or {})))
+
+    def events(self, *names: str) -> list[Capture]:
+        return [capture for capture in self.captures if capture.event in names]
 
 
 posthog_client = PostHogClient()
