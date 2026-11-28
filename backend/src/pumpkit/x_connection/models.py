@@ -76,6 +76,8 @@ class PendingXSignIn(Base):
     browser_secret_hash: Mapped[str] = mapped_column(String)
     code_verifier_encrypted: Mapped[str] = mapped_column(Text)
     return_to: Mapped[Optional[str]] = mapped_column(Text)
+    # The browser's PostHog anonymous ID, merged into the User once sign-in completes.
+    analytics_id: Mapped[Optional[str]] = mapped_column(String)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 

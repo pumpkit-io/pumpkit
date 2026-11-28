@@ -27,6 +27,15 @@ async def test_set_positioning_saves_what_the_web_app_then_reads(
     }
 
 
+async def test_set_positioning_sends_positioning_saved_for_the_user(
+    user, subscribed, mcp, fake_posthog
+):
+    await mcp.call_tool("set_positioning", text=TEXT)
+
+    [saved] = fake_posthog.events("positioning_saved")
+    assert saved.distinct_id == user.id
+
+
 async def test_set_positioning_leaves_a_nul_character_out_of_the_saved_text(subscribed, mcp):
     result = await mcp.call_tool("set_positioning", text="I post about\x00 pricing.")
 

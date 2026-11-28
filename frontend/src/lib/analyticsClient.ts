@@ -130,6 +130,11 @@ export function identifyUser(userId: string): void {
   sendPendingIdentity();
 }
 
+/** The visitor's anonymous PostHog ID, for X sign-in to merge into the User; null with analytics off. */
+export function anonymousId(): string | null {
+  return capturing() ? posthog.get_distinct_id() : null;
+}
+
 export function resetPostHog(): void {
   pendingUserId = null;
   if (!posthog.__loaded) return;
