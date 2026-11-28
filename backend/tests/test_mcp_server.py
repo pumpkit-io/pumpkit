@@ -230,15 +230,16 @@ async def test_read_only_tools_allow_60_calls_a_minute(subscribed, mcp):
     assert "retry_at" in result["structuredContent"]
 
 
-async def test_tool_calls_capture_no_product_events(subscribed, mcp, fake_posthog):
-
+async def test_tool_calls_capture_only_the_product_events_their_areas_send(
+    subscribed, mcp, fake_posthog
+):
     await mcp.initialize()
     await mcp.list_tools()
     await mcp.call_tool("set_positioning", text=POSITIONING)
     await mcp.call_tool("get_positioning")
     await mcp.call_tool("get_usage")
 
-    assert fake_posthog.captures == []
+    assert [capture.event for capture in fake_posthog.captures] == ["positioning_saved"]
     assert fake_posthog.identifies == []
 
 

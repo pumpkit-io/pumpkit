@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isSubscriptionNeeded } from '@/features/billing/subscriptionNeeded';
 import { useOnboarding } from '@/features/onboarding/useOnboarding';
-import { track } from '@/lib/analytics';
 import { errorMessage, errorStatus } from '@/services/apiErrors';
 import { positioningService, type PositioningDraft } from '@/services/positioningService';
 
@@ -162,7 +161,6 @@ export function usePositioning({ draftOnOpen = false }: { draftOnOpen?: boolean 
         latestText.current = positioning.text;
         setJustSaved(true);
       }
-      track('positioning_saved');
       return latestText.current === positioning.text;
     } catch (e) {
       // A refusal for want of a Subscription sends the User to the Paywall, not to an error.

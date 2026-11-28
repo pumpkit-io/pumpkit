@@ -211,6 +211,16 @@ async def test_a_thread_plan_writes_a_thread_with_five_sketches_a_merge_and_a_hu
     assert await _generations_used(client) == 1
 
 
+async def test_a_written_thread_sends_post_written_with_its_part_count(
+    client, user, ready, fake_llm, fake_posthog
+):
+    await _write_thread(client, fake_llm, final=["One.", "Two.", "Three."])
+
+    [written] = fake_posthog.events("post_written")
+    assert written.distinct_id == user.id
+    assert written.properties == {"format": "thread", "part_count": 3}
+
+
 async def test_the_version_stores_the_merged_parts_the_hook_the_cta_and_every_sketch(
     client, db, ready, fake_llm
 ):
