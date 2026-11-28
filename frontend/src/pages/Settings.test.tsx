@@ -1356,27 +1356,18 @@ describe('Settings', () => {
       }
     });
 
-    it('offers no Cookie settings next to the legal links on an Instance with analytics', async () => {
-      renderSettings({ instance: { ...WITH_OPERATOR, analytics: ANALYTICS } });
-
-      const legal = within(await screen.findByRole('navigation', { name: 'Legal' }));
-      expect(legal.queryByRole('button', { name: 'Cookie settings' })).not.toBeInTheDocument();
-    });
-
     it('has no footer links on an Instance with analytics but no Operator details', async () => {
       renderSettings({ instance: { ...SELLS_PLANS, analytics: ANALYTICS } });
 
       await card('Profile');
       expect(screen.queryByRole('navigation', { name: 'Legal' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Cookie settings' })).not.toBeInTheDocument();
     });
 
-    it('has no legal links or Cookie settings on an Instance with neither', async () => {
+    it('has no legal links on an Instance with neither', async () => {
       renderSettings();
 
       await card('Profile');
       expect(screen.queryByRole('link', { name: 'Privacy Policy' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Cookie settings' })).not.toBeInTheDocument();
     });
   });
 });

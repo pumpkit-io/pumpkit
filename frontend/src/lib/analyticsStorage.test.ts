@@ -4,6 +4,7 @@ import { track } from './analytics';
 
 // The real SDK, not a mock: only it shows what PostHog writes to the device.
 beforeEach(() => {
+  vi.useFakeTimers();
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response('{}', { status: 200 })),
@@ -13,8 +14,15 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+function expectNothingStored() {
+  expect(document.cookie).toBe('');
+  expect(Object.keys(localStorage)).toEqual([]);
+  expect(Object.keys(sessionStorage)).toEqual([]);
+}
 
 it('stores nothing in cookies, local storage or session storage after a page load and sign-in', async () => {
   startAnalytics({
@@ -27,10 +35,11 @@ it('stores nothing in cookies, local storage or session storage after a page loa
   track('login_x_clicked');
   identifyUser('user_01HZX');
   capturePageview('/new');
-  resetPostHog();
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  // Past the SDK's batch flush and its other timers, so whatever they would write is written.
+  await vi.advanceTimersByTimeAsync(60_000);
+  expectNothingStored();
 
-  expect(document.cookie).toBe('');
-  expect(Object.keys(localStorage)).toEqual([]);
-  expect(Object.keys(sessionStorage)).toEqual([]);
+  resetPostHog();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expectNothingStored();
 });

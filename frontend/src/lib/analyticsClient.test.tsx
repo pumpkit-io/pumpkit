@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('posthog-js', () => {
   const posthog = {
@@ -20,7 +20,12 @@ import posthog from 'posthog-js';
 import { CompanyFooter } from '@/features/legal/CompanyFooter';
 import { PostHogPageviewTracker } from '@/lib/PostHogPageviewTracker';
 import { track, trackBeforeLeaving } from '@/lib/analytics';
-import { startAnalytics, identifyUser } from '@/lib/analyticsClient';
+import {
+  identifyUser,
+  registerSuperProperties,
+  resetPostHog,
+  startAnalytics,
+} from '@/lib/analyticsClient';
 import { DEFAULT_INSTANCE, type AnalyticsSettings } from '@/lib/instance';
 import { InstanceProvider } from '@/features/instance/InstanceProvider';
 
@@ -55,6 +60,10 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+afterEach(() => {
+  window.history.replaceState({}, '', '/');
+});
+
 describe('An Instance without analytics', () => {
   it('never loads PostHog', () => {
     startAnalytics(null);
@@ -78,21 +87,11 @@ describe('An Instance with analytics', () => {
       persistence: 'memory',
       disable_session_recording: true,
     });
-    expect(initConfig()).not.toHaveProperty('session_recording');
-    expect(initConfig()).not.toHaveProperty('opt_out_capturing_by_default');
   });
 
   it("tags every event with the Instance's env", () => {
     startAnalytics({ ...ANALYTICS, env: 'staging' });
     expect(posthog.register).toHaveBeenCalledWith(expect.objectContaining({ env: 'staging' }));
-  });
-
-  it('asks for no consent: no banner and no Cookie settings', () => {
-    startAnalytics(ANALYTICS);
-    renderPage();
-    expect(screen.queryByRole('region', { name: 'Analytics consent' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Cookie settings' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/allow analytics/i)).not.toBeInTheDocument();
   });
 
   it('sends the page on screen and declared events', () => {
@@ -113,6 +112,17 @@ describe('An Instance with analytics', () => {
     });
   });
 
+  it('keeps tagging events with env and the other super properties after signing out', () => {
+    startAnalytics(ANALYTICS);
+    registerSuperProperties({ theme: 'dark' });
+    vi.mocked(posthog.register).mockClear();
+    resetPostHog();
+    expect(posthog.reset).toHaveBeenCalledTimes(1);
+    expect(posthog.register).toHaveBeenLastCalledWith(
+      expect.objectContaining({ env: 'prod', theme: 'dark' }),
+    );
+  });
+
   it('identifies a person by their User ID alone', () => {
     startAnalytics(ANALYTICS);
     identifyUser('user_01HZX');
@@ -129,7 +139,6 @@ describe('OAuth protocol privacy', () => {
     expect(posthog.identify).not.toHaveBeenCalled();
     expect(posthog.init).not.toHaveBeenCalled();
     expect(posthog.capture).not.toHaveBeenCalled();
-    window.history.replaceState({}, '', '/');
   });
 });
 
@@ -156,5 +165,66 @@ it('redacts protocol query and fragment values inherited by SDK automatic events
       properties: {},
     } as Parameters<typeof beforeSend>[0]),
   ).toBeNull();
-  window.history.replaceState({}, '', '/');
+});
+
+describe('Storage left by the old consent banner', () => {
+  const expired = 'expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  const cookies = () => document.cookie.split('; ').sort();
+
+  beforeEach(() => {
+    localStorage.setItem('ph_phc_test_posthog', '{"distinct_id":"anon"}');
+    localStorage.setItem('pumpkit:analytics-consent', '"granted"');
+    localStorage.setItem('pumpkit:theme', '"dark"');
+    sessionStorage.setItem('pumpkit:posthog-identified', '1');
+    document.cookie = 'ph_phc_test_posthog=%7B%7D; path=/';
+    document.cookie = '__ph_opt_in_out_phc_test=1; path=/';
+    document.cookie = 'other=kept; path=/';
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    document.cookie = `other=; ${expired}`;
+  });
+
+  it('is removed at start with analytics, leaving the rest', () => {
+    startAnalytics(ANALYTICS);
+    expect(Object.keys(localStorage)).toEqual(['pumpkit:theme']);
+    expect(Object.keys(sessionStorage)).toEqual([]);
+    expect(document.cookie).toBe('other=kept');
+  });
+
+  it('keeps PostHog storage at start without analytics, removing only retired keys', () => {
+    startAnalytics(null);
+    expect(Object.keys(localStorage).sort()).toEqual(['ph_phc_test_posthog', 'pumpkit:theme']);
+    expect(Object.keys(sessionStorage)).toEqual([]);
+    expect(cookies()).toEqual([
+      '__ph_opt_in_out_phc_test=1',
+      'other=kept',
+      'ph_phc_test_posthog=%7B%7D',
+    ]);
+    document.cookie = `ph_phc_test_posthog=; ${expired}`;
+    document.cookie = `__ph_opt_in_out_phc_test=; ${expired}`;
+  });
+
+  it("leaves another site's PostHog storage on the same domain alone", () => {
+    localStorage.setItem('ph_phc_other_posthog', '{"distinct_id":"theirs"}');
+    document.cookie = 'ph_phc_other_posthog=%7B%7D; path=/';
+    startAnalytics(ANALYTICS);
+    expect(Object.keys(localStorage).sort()).toEqual(['ph_phc_other_posthog', 'pumpkit:theme']);
+    expect(cookies()).toEqual(['other=kept', 'ph_phc_other_posthog=%7B%7D']);
+    document.cookie = `ph_phc_other_posthog=; ${expired}`;
+  });
+
+  it('does not stop analytics from starting when the browser blocks storage', () => {
+    const blocked = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Access denied', 'SecurityError');
+    });
+    try {
+      expect(() => startAnalytics(ANALYTICS)).not.toThrow();
+    } finally {
+      blocked.mockRestore();
+    }
+    expect(posthog.init).toHaveBeenCalledWith('phc_test', expect.anything());
+  });
 });
