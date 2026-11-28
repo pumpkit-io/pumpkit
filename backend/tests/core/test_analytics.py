@@ -33,7 +33,7 @@ def enabled_client(monkeypatch) -> Iterator[tuple[PostHogClient, list[dict[str, 
     monkeypatch.setattr(settings, "POSTHOG_ENABLED", True)
     monkeypatch.setattr(settings, "POSTHOG_PROJECT_API_KEY", "phc_test")
     monkeypatch.setattr(settings, "POSTHOG_PERSONAL_API_KEY", None)
-    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "ENV", "prod")
     client = PostHogClient()
     assert client.client is not None
     sent: list[dict[str, Any]] = []
@@ -49,6 +49,7 @@ def test_merge_joins_the_anonymous_id_to_the_user_tagged_with_env(enabled_client
 
     [message] = sent
     assert message["event"] == "$create_alias"
-    assert message["properties"]["distinct_id"] == "anon-123"
-    assert message["properties"]["alias"] == "user_1"
-    assert message["properties"]["env"] == "production"
+    assert message["distinct_id"] == "user_1"
+    assert message["properties"]["distinct_id"] == "user_1"
+    assert message["properties"]["alias"] == "anon-123"
+    assert message["properties"]["env"] == "prod"

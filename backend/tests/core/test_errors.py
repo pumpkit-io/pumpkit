@@ -105,8 +105,8 @@ async def test_main_app_answers_each_error_with_its_status_and_body(
         match = ERROR_ID.search(response.content)
         assert match
         assert response.content == body % match.group(1)
-        assert len(fake_posthog.exceptions) == 1
-        properties = fake_posthog.exceptions[0].properties
+        [reported] = fake_posthog.exceptions
+        properties = reported.properties
         assert properties["error_id"] == match.group(1).decode()
     else:
         assert response.content == body
@@ -187,7 +187,8 @@ async def test_billing_provider_error_returns_502_with_error_id(fake_posthog):
     body = response.json()
     assert re.fullmatch(r"[0-9a-f]{8}", body["error_id"])
     assert "sk_live_secret" not in response.text
-    properties = fake_posthog.exceptions[0].properties
+    [reported] = fake_posthog.exceptions
+    properties = reported.properties
     assert properties["error_id"] == body["error_id"]
 
 
@@ -207,8 +208,8 @@ async def test_unhandled_exception_returns_500_with_error_id(fake_posthog):
     body = response.json()
     assert re.fullmatch(r"[0-9a-f]{8}", body["error_id"])
     assert "kaboom" not in response.text
-    assert len(fake_posthog.exceptions) == 1
-    properties = fake_posthog.exceptions[0].properties
+    [reported] = fake_posthog.exceptions
+    properties = reported.properties
     assert properties["error_id"] == body["error_id"]
     assert properties["path"] == "/boom"
 
@@ -262,5 +263,6 @@ async def test_exception_reports_redact_a_token_in_the_path(fake_posthog, caplog
     assert "supersecret" not in record.getMessage() + repr(record.__dict__)
     assert record.path == "/uploads/[redacted]/parts/2"
     assert record.path_params == {"token": "[redacted]", "part": "2"}
-    properties = fake_posthog.exceptions[0].properties
+    [reported] = fake_posthog.exceptions
+    properties = reported.properties
     assert properties["path"] == "/uploads/[redacted]/parts/2"
