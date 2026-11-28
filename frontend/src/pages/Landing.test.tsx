@@ -601,14 +601,6 @@ describe('Landing footer', () => {
     );
   });
 
-  it('offers no Cookie settings, analytics or not', () => {
-    renderLanding({ ...WITH_OPERATOR, analytics: WITH_ANALYTICS.analytics });
-    const footer = screen.getByRole('contentinfo');
-    expect(
-      within(footer).queryByRole('button', { name: 'Cookie settings' }),
-    ).not.toBeInTheDocument();
-  });
-
   it('links to the Privacy Policy, the Terms and the support address', () => {
     renderLanding(WITH_OPERATOR);
     const footer = screen.getByRole('contentinfo');

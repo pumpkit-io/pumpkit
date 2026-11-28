@@ -25,7 +25,7 @@ vi.mock('@/lib/analyticsClient', async (importOriginal) => ({
 
 import { hardRedirect } from '@/lib/navigation';
 import posthog from 'posthog-js';
-import { resetPostHog, startAnalytics } from '@/lib/analyticsClient';
+import { capturePageview, resetPostHog, startAnalytics } from '@/lib/analyticsClient';
 import { SESSION_STORAGE_KEY, session } from '@/lib/session';
 import { api } from '@/services/apiService';
 import { AuthProvider, useAuth } from './AuthContext';
@@ -95,6 +95,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   api.defaults.adapter = originalAdapter;
+  window.history.replaceState({}, '', '/');
 });
 
 describe('AuthProvider bootstrap', () => {
@@ -171,6 +172,27 @@ describe('AuthProvider analytics identity', () => {
     renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(posthog.identify).toHaveBeenCalledTimes(2));
     expect(Object.keys(sessionStorage)).toEqual([]);
+  });
+
+  it('identifies a User known before PostHog starts as soon as it starts', async () => {
+    // A page load on a sign-in callback, as X reconnection returns to, starts no PostHog.
+    window.history.replaceState({}, '', '/oauth/x/callback?code=c&state=s');
+    (posthog as unknown as { __loaded: boolean }).__loaded = false;
+    vi.mocked(posthog.init).mockClear();
+    startAnalytics(ANALYTICS);
+    session.start('t', inMinutes(60));
+    const backend = fakeBackend();
+    renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(backend.calls('/users/me')).toBe(1));
+    await act(async () => {});
+    expect(posthog.init).not.toHaveBeenCalled();
+
+    window.history.replaceState({}, '', '/settings');
+    capturePageview('/settings');
+
+    expect(posthog.init).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(posthog.identify).mock.calls).toEqual([['user_01HZX']]);
+    expect(vi.mocked(posthog.identify).mock.results[0].value).toBe(true);
   });
 
   it('identifies no one when signed out', async () => {
