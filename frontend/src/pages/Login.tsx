@@ -11,6 +11,7 @@ import { TEXT_LINK_CLASS } from '@/features/legal/textLink';
 import { xSignInService } from '@/services/xSignInService';
 import { redirectTo } from '@/lib/navigation';
 import { track } from '../lib/analytics';
+import { anonymousId } from '@/lib/analyticsClient';
 import mascot from '@/assets/brand/mascot.svg';
 import mascotHopWave from '@/assets/brand/mascot-hop-wave.gif';
 import {
@@ -59,7 +60,7 @@ export function Login() {
     setError(null);
     track('login_x_clicked');
     try {
-      redirectTo(await xSignInService.start());
+      redirectTo(await xSignInService.start(anonymousId()));
     } catch {
       setError("Couldn't open X. Try again.");
       setLoading(false);
