@@ -12,7 +12,7 @@ from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pumpkit.billing import trial_eligibility
+from pumpkit.billing import subscription_events, trial_eligibility
 from pumpkit.billing.allowance import (
     Allowance,
     AllowanceUsedUp,
@@ -260,15 +260,26 @@ async def sync_customer(
     """
     Make Pumpkit's copy of the customer's Subscriptions match the provider's now (ADR 0004).
     Never overwrites an Ended one: a guard against bugs, not event ordering. Flushes, never commits.
+    The funnel events the changes show are captured when the caller's transaction commits: callers
+    lock the User, so a sync that follows sees these rows and finds no transition again.
     """
     states = await gateway.list_subscriptions(customer_id=customer_id)
+    events: list[subscription_events.SubscriptionEvent] = []
     for state in states:
         subscription = await get_subscription_by_stripe_id(db, state.id)
         if subscription is None:
             subscription = Subscription(user_id=user_id, stripe_subscription_id=state.id)
             db.add(subscription)
+            events += subscription_events.found(None, state, user_id=user_id)
         elif subscription.status in ENDED_STATUSES:
             continue
+        else:
+            before = subscription_events.StoredSubscription(
+                status=subscription.status,
+                trial_start=subscription.trial_start,
+                preserved_trial=subscription.preserved_trial,
+            )
+            events += subscription_events.found(before, state, user_id=subscription.user_id)
         subscription.stripe_customer_id = customer_id
         subscription.stripe_price_id = state.price_id
         subscription.plan_key = state.plan_key
@@ -282,6 +293,7 @@ async def sync_customer(
     await db.flush()
     if states:
         await trial_eligibility.exclude(db, user_id=user_id)
+    subscription_events.send_after_commit(db, events)
     return states
 
 

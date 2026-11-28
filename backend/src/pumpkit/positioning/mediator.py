@@ -9,6 +9,7 @@ from pumpkit.auth.models import User
 from pumpkit.auth.service import users
 from pumpkit.authors import service as authors_service
 from pumpkit.authors.x_reader import XReader, XReaderError
+from pumpkit.core.analytics import posthog_client
 from pumpkit.core.background import TaskRegistry
 from pumpkit.core.config import settings
 from pumpkit.core.llm import LLM, LLMError
@@ -59,6 +60,7 @@ async def save_positioning(
     await users.require_locked_user(db, user_id=user.id, clock=lambda: now)
     positioning = await service.save_positioning(db, user_id=user.id, text=text, now=now)
     await db.commit()
+    posthog_client.capture("positioning_saved", distinct_id=user.id)
     return _response(positioning)
 
 

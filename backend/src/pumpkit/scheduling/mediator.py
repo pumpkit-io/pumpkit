@@ -52,7 +52,7 @@ from pumpkit.posts.schemas import MEDIA_RATE, IdeaResponse, MediaResponse, TextR
 from pumpkit.posts.writing.post_writing import revise_version
 from pumpkit.posts.writing.versions import WrittenVersion
 from pumpkit.posts.writing_state import is_writing, writing_state
-from pumpkit.scheduling import communities, rules, service, top_up_charges
+from pumpkit.scheduling import communities, publish, rules, service, top_up_charges
 from pumpkit.scheduling.communities import Community, Destination
 from pumpkit.scheduling.models import (
     FAILED,
@@ -393,7 +393,7 @@ async def create_scheduled_post(
         media_service.kinds_by_part(media), live_count=0
     )
     if new.publish_now and not hand_off:
-        return await _post_now(
+        posted = await _post_now(
             db,
             publisher,
             storage,
@@ -402,7 +402,10 @@ async def create_scheduled_post(
             clock=clock,
             photo_fetcher=photo_fetcher,
         )
+        publish.capture_created(scheduled_post, post_now=True)
+        return posted
     await db.commit()
+    publish.capture_created(scheduled_post, post_now=new.publish_now)
     return scheduled_post_response(scheduled_post, now=now)
 
 

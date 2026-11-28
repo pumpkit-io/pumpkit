@@ -2,9 +2,7 @@ import { useCallback, useState } from 'react';
 import { useAllowanceUsedUp } from '@/features/billing/useAllowanceUsedUp';
 import { useSubscribed } from '@/features/billing/useSubscribed';
 import { useXConnectionContext } from '@/features/xConnection/useXConnectionContext';
-import { track } from '@/lib/analytics';
 import { errorMessage, errorStatus } from '@/services/apiErrors';
-import { formatOf } from '@/services/postService';
 import {
   scheduledPostService,
   type Destination,
@@ -50,16 +48,6 @@ export function useCreateScheduledPost() {
         const created = request.postNow
           ? await scheduledPostService.postNow(post, destination)
           : await scheduledPostService.schedule(post, request.publishAt, destination);
-        track('scheduled_post_created', {
-          format: formatOf(created.parts.length, created.firstReply),
-          part_count: created.parts.length,
-          // Never typed since ADR 0015; kept so the event's history reads the same.
-          source: 'final',
-          post_now: request.postNow,
-          ...(destination.community
-            ? { destination: 'community', share_with_followers: destination.shareWithFollowers }
-            : { destination: 'profile' }),
-        });
         if (destination.community) pastCommunitiesChanged();
         // A Failed one may have flagged the X connection for reconnecting.
         if (created.state === 'failed') void reloadXConnection();
