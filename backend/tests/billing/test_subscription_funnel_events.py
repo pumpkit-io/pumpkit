@@ -10,9 +10,10 @@ from typing import Optional
 
 import pytest
 
+from pumpkit.billing import service
 from pumpkit.billing.gateway import Plan, SubscriptionState
 from pumpkit.billing.terms import TERMS_VERSION
-from pumpkit.core.analytics import Capture
+from pumpkit.core.analytics import Capture, posthog_client
 
 WEBHOOK = "/api/v1/stripe/webhook"
 CHECKOUT = "/api/v1/billing/checkout"
@@ -254,3 +255,72 @@ async def test_a_customer_with_no_subscription_sends_neither(
 
     assert response.status_code == 200
     assert fake_posthog.events(*EVENTS) == []
+
+
+async def test_a_session_holding_an_older_copy_of_the_subscription_sends_nothing_again(
+    db, db_session_maker, fake_billing, fake_posthog, stripe_customer, user
+):
+    # The Checkout drain keeps its session across passes while a webhook commits on another.
+    fake_billing.set_subscription(CUSTOMER, TRIALING)
+    await service.sync_customer(db, fake_billing, user_id=user.id, customer_id=CUSTOMER)
+    await db.commit()
+    # Anything still referring to the row keeps it in the session's identity map.
+    held = await service.get_subscription_by_stripe_id(db, TRIALING.id)
+    await db.commit()
+
+    fake_billing.set_subscription(CUSTOMER, replace(TRIALING, status="active"))
+    async with db_session_maker() as webhook:
+        await service.sync_customer(webhook, fake_billing, user_id=user.id, customer_id=CUSTOMER)
+        await webhook.commit()
+    await service.sync_customer(db, fake_billing, user_id=user.id, customer_id=CUSTOMER)
+    await db.commit()
+
+    assert held is not None
+    assert fake_posthog.events(*EVENTS) == _for(user, _trial_started(), _paid(after_trial=True))
+
+
+async def test_a_released_savepoint_holds_the_events_until_the_commit(
+    db, fake_billing, fake_posthog, stripe_customer, user
+):
+    fake_billing.set_subscription(CUSTOMER, TRIALING)
+    await service.sync_customer(db, fake_billing, user_id=user.id, customer_id=CUSTOMER)
+
+    async with db.begin_nested():
+        pass
+    assert fake_posthog.events(*EVENTS) == []
+
+    await db.commit()
+    assert fake_posthog.events(*EVENTS) == _for(user, _trial_started())
+
+
+async def test_a_rolled_back_savepoint_keeps_the_events_of_the_outer_transaction(
+    db, fake_billing, fake_posthog, stripe_customer, user
+):
+    fake_billing.set_subscription(CUSTOMER, TRIALING)
+    await service.sync_customer(db, fake_billing, user_id=user.id, customer_id=CUSTOMER)
+
+    savepoint = await db.begin_nested()
+    await savepoint.rollback()
+    await db.commit()
+
+    assert fake_posthog.events(*EVENTS) == _for(user, _trial_started())
+
+
+async def test_a_failed_capture_is_logged_and_the_other_events_still_go(
+    db, fake_billing, fake_posthog, stripe_customer, user, monkeypatch, caplog
+):
+    record = fake_posthog.capture
+
+    def capture(event, distinct_id, properties=None):
+        if event == "trial_started":
+            raise RuntimeError("PostHog is down")
+        record(event, distinct_id, properties)
+
+    monkeypatch.setattr(posthog_client, "capture", capture)
+    fake_billing.set_subscription(CUSTOMER, replace(TRIALING, status="active"))
+    await service.sync_customer(db, fake_billing, user_id=user.id, customer_id=CUSTOMER)
+
+    await db.commit()
+
+    assert fake_posthog.events(*EVENTS) == _for(user, _paid(after_trial=True))
+    assert "Sending trial_started failed" in caplog.text

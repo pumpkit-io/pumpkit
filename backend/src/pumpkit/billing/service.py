@@ -254,19 +254,32 @@ async def get_subscription_by_stripe_id(
     return result.scalar_one_or_none()
 
 
+async def _load_stored_subscription(
+    db: AsyncSession, stripe_subscription_id: str
+) -> Optional[Subscription]:
+    # Sessions keep objects across commits, and another session may have changed the row since.
+    query = (
+        select(Subscription)
+        .where(Subscription.stripe_subscription_id == stripe_subscription_id)
+        .execution_options(populate_existing=True)
+    )
+    return (await db.execute(query)).scalar_one_or_none()
+
+
 async def sync_customer(
     db: AsyncSession, gateway: BillingGateway, *, user_id: str, customer_id: str
 ) -> list[SubscriptionState]:
     """
     Make Pumpkit's copy of the customer's Subscriptions match the provider's now (ADR 0004).
     Never overwrites an Ended one: a guard against bugs, not event ordering. Flushes, never commits.
-    The funnel events the changes show are captured when the caller's transaction commits: callers
-    lock the User, so a sync that follows sees these rows and finds no transition again.
+    The funnel events the changes show are captured when the caller's transaction commits. Callers
+    lock the User and each row is read afresh from the database, never from an older copy the
+    session holds, so a sync that follows sees these rows and finds no transition again.
     """
     states = await gateway.list_subscriptions(customer_id=customer_id)
     events: list[subscription_events.SubscriptionEvent] = []
     for state in states:
-        subscription = await get_subscription_by_stripe_id(db, state.id)
+        subscription = await _load_stored_subscription(db, state.id)
         if subscription is None:
             subscription = Subscription(user_id=user_id, stripe_subscription_id=state.id)
             db.add(subscription)
