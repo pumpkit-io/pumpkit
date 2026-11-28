@@ -153,3 +153,52 @@ async def test_post_now_handed_to_the_publisher_is_tracked_as_post_now(
     assert response.json()["posting"] is True
     [created] = fake_posthog.events("scheduled_post_created")
     assert created.properties["post_now"] is True
+
+
+async def test_post_now_is_tracked_as_created_before_it_is_published(
+    client, subscribed, fixed_clock, fake_posthog, connect_x, post_with
+):
+    await connect_x()
+
+    await client.post(
+        SCHEDULED_POSTS, json={"post_id": await post_with("Now."), "publish_now": True}
+    )
+
+    assert [
+        capture.event for capture in fake_posthog.captures if "scheduled_post" in capture.event
+    ] == [
+        "scheduled_post_created",
+        "scheduled_post_published",
+    ]
+
+
+async def test_post_now_is_tracked_as_created_before_it_fails(
+    client, subscribed, fixed_clock, fake_posthog, fake_x_publisher, connect_x, post_with
+):
+    await connect_x()
+    fake_x_publisher.fail_publish = XPostRejectedError(400, "Duplicate content.")
+
+    await client.post(
+        SCHEDULED_POSTS, json={"post_id": await post_with("Again."), "publish_now": True}
+    )
+
+    assert [
+        capture.event for capture in fake_posthog.captures if "scheduled_post" in capture.event
+    ] == [
+        "scheduled_post_created",
+        "scheduled_post_failed",
+    ]
+
+
+async def test_post_now_that_breaks_while_publishing_is_still_tracked_as_created(
+    client, subscribed, fixed_clock, fake_posthog, fake_x_publisher, connect_x, post_with
+):
+    await connect_x()
+    fake_x_publisher.fail_publish = RuntimeError("Unexpected.")
+
+    response = await client.post(
+        SCHEDULED_POSTS, json={"post_id": await post_with("Broken."), "publish_now": True}
+    )
+
+    assert response.status_code == 500
+    assert len(fake_posthog.events("scheduled_post_created")) == 1

@@ -1,7 +1,7 @@
 import asyncio
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
+from typing import Callable, Optional
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -393,7 +393,7 @@ async def create_scheduled_post(
         media_service.kinds_by_part(media), live_count=0
     )
     if new.publish_now and not hand_off:
-        posted = await _post_now(
+        return await _post_now(
             db,
             publisher,
             storage,
@@ -401,9 +401,9 @@ async def create_scheduled_post(
             now=now,
             clock=clock,
             photo_fetcher=photo_fetcher,
+            # Captured before X is called, so PostHog sees it before the publish's outcome.
+            on_committed=lambda: publish.capture_created(scheduled_post, post_now=True),
         )
-        publish.capture_created(scheduled_post, post_now=True)
-        return posted
     await db.commit()
     publish.capture_created(scheduled_post, post_now=new.publish_now)
     return scheduled_post_response(scheduled_post, now=now)
@@ -479,6 +479,7 @@ async def _post_now(
     now: datetime,
     clock: Clock,
     photo_fetcher: Optional[PhotoFetcher] = None,
+    on_committed: Optional[Callable[[], None]] = None,
 ) -> ScheduledPostResponse:
     # No commit here: publishing commits the new row along with its claim.
     await publish_scheduled_post(
@@ -489,6 +490,7 @@ async def _post_now(
         now=now,
         clock=clock,
         photo_fetcher=photo_fetcher,
+        on_committed=on_committed,
     )
     published = await service.get_existing(db, scheduled_post_id=scheduled_post_id)
     return scheduled_post_response(published, now=clock())
