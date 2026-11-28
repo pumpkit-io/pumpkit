@@ -232,7 +232,7 @@ AI apps reach Pumpkit through the MCP endpoint at `POST /api/v1/mcp` (ADR 0012),
 
 It then records the app's last use at most once a minute. A web Session's access token never authenticates. Anything else gets a 401 whose `WWW-Authenticate` names the protected resource metadata MCP clients start sign-in from, with `error="invalid_token"` when a credential was refused. `build_server` gives every tool the OAuth security scheme in `_meta.securitySchemes`, which ChatGPT reads to know a tool needs sign-in.
 
-It registers every module's `TOOLS` and wraps each tool: it counts the call against the User's limit for that tool, checks access with `billing/service.has_access` only when `requires_subscription` is true (a tool error with the subscribe link otherwise; same-account recovery remains exempt), opens the call's session, and turns what the tool raises into a tool error. An `AppError` or a request schema's `ValidationError` keeps the web route's `detail` word for word, then the fix page's `url` when there is one, and `retry_at` when there is one; a reported error goes to PostHog with an `error_id`, as the global handler sends it. So a tool raises the mediator's refusals and never catches them. Tool calls send no product events (ADR 0012).
+It registers every module's `TOOLS` and wraps each tool: it counts the call against the User's limit for that tool, checks access with `billing/service.has_access` only when `requires_subscription` is true (a tool error with the subscribe link otherwise; same-account recovery remains exempt), opens the call's session, and turns what the tool raises into a tool error. An `AppError` or a request schema's `ValidationError` keeps the web route's `detail` word for word, then the fix page's `url` when there is one, and `retry_at` when there is one; a reported error goes to PostHog with an `error_id`, as the global handler sends it. So a tool raises the mediator's refusals and never catches them. A tool sends the product events its mediator captures, as the web route does (ADR 0034).
 
 import-linter lets only `pumpkit.mcp_server` import a tools module, and keeps a tools module from importing its router or the router from importing it.
 
@@ -277,17 +277,24 @@ Profile fields are saved through `PATCH /users/me` in `backend/src/pumpkit/auth/
 
 ### Track an event
 
-Add it to `EVENTS` in `frontend/src/lib/analytics.ts`, then call `track('my_event', {...})`.
+Analytics need no consent (ADR 0034): the browser keeps PostHog in memory and stores nothing, so an event needs no banner or opt-in. Every event, frontend or backend, is listed in `EVENTS` in `frontend/src/lib/analytics.ts`.
+
+- **In the browser**, for what only the page sees (a click, a view, a dialog): add it to `EVENTS`, then call `track('my_event', {...})`.
+- **In the backend**, for a step whose truth only the server sees or that an AI app reaches without the web app: call `posthog_client.capture(event, distinct_id=user_id, properties)` from `core/analytics.py`, keyed by User ID, with facts about the step and never the User's text. Capture after the commit that records the change, never inside a flush-only step, so a rolled-back change sends nothing. A Stripe webhook handler never commits, so the billing sync returns what changed and `billing/mediator.handle_webhook` captures after its own commit. Where a route and an MCP tool share a mediator, capture there, so either one sends the event once. Add it to `EVENTS` under the backend-tracked entries, and don't track it from the frontend too.
+
+The backend sends `signed_up` (X sign-in created the User), `positioning_saved`, `post_written` (a Post's first Version, from the background write), `scheduled_post_created` (scheduling or Post now), `scheduled_post_published`, `scheduled_post_failed`, `trial_started`, `subscription_paid` (a Subscription's first time `active`) and `top_up_added`. When X sign-in completes, `posthog_client.merge(anonymous_id, user_id)` joins the anonymous ID the browser sent at its start to the User. Every backend event carries `env`, the backend's `ENV`, and the browser registers the same value.
+
+Tests take the `fake_posthog` fixture (`backend/tests/conftest.py`), which records every capture and merge, and assert with `fake_posthog.events("my_event")`.
 
 ### Changing the Terms or the Privacy Policy
 
 Each document is a Markdown file per language in `frontend/src/features/legal/documents/` (`terms.en.md`, `terms.it.md`, `privacy.en.md`, `privacy.it.md`), listed with its route and "Last updated" date in `frontend/src/features/legal/documents.ts`. Both languages are equally valid, so they must always say the same thing.
 
-1. Edit the English and the Italian file in the same change, keeping the same sections, clause numbers and `{#anchor}` ids. Links point at those anchors, such as the consent banner's link to `/privacy#cookies`.
+1. Edit the English and the Italian file in the same change, keeping the same sections, clause numbers and `{#anchor}` ids. Links point at those anchors, such as the Terms' link to `/privacy#retention`.
 2. Set `TERMS_LAST_UPDATED` or `PRIVACY_LAST_UPDATED` in `documents.ts` to the day of the change. Both language versions read it, so the two pages show the same date. For the Terms, set `TERMS_VERSION` in `backend/src/pumpkit/billing/terms.py` to the same date in the same change: checkout refuses any other version with a 409, so users accept the new Terms before their next checkout (ADR 0010). Coupon confirmation follows the same current-version rule with its own cardless acceptance evidence (ADR 0022); see [the coupon acceptance contract](coupons.md#acceptance-contract). If a clause the Paywall's checkboxes cite moves or is renamed, update `ONEROUS_CLAUSES` and the withdrawal link in `frontend/src/features/billing/TermsAcceptanceFields.tsx`.
 3. The Terms and the Privacy Policy promise no advance notice of changes: clause 19 and the last section of the Privacy Policy say a changed version applies from the date the Operator states with it. Check whether the law requires notice for the change you are making, and send it if so.
 
-When you add a cookie or a browser storage key (a `storage.ts` key, a cookie the backend sets, or one a new third-party script sets), add a row for it to the cookie tables in both Privacy Policy files, under strictly necessary or Analytics consent, and follow the steps above.
+When you add a cookie or a browser storage key (a `storage.ts` key, a cookie the backend sets, or one a new third-party script sets), add a row for it to the strictly necessary table in both Privacy Policy files and follow the steps above. Analytics store nothing in the browser (ADR 0034); a key or cookie that isn't strictly necessary would need consent, which Pumpkit no longer asks for.
 
 ### Branding
 

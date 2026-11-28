@@ -225,18 +225,29 @@ curl -s http://localhost:8080/api/v1/instance | grep -o '"support_email":"[^"]*"
 
 ### PostHog
 
-Product analytics behind the consent banner (ADR 0009), and optionally backend events and error tracking.
+Product analytics with no consent banner (ADR 0034), and optionally backend events and error tracking.
 
 - Get a key: create a project at [PostHog](https://posthog.com) and copy its project API key.
 - Pricing: [posthog.com/pricing](https://posthog.com/pricing).
-- Settings: `POSTHOG_PROJECT_API_KEY` turns on browser analytics and the consent banner; `POSTHOG_ENABLED=true` adds backend events and error tracking. `POSTHOG_HOST` is the ingestion host (default `https://eu.i.posthog.com`; a US project uses `https://us.i.posthog.com`). `POSTHOG_RELAY=true` relays EU PostHog through `PUBLIC_URL/ph-relay`, past adblockers; then set `POSTHOG_HOST=PUBLIC_URL/ph-relay`.
-- Without it: no analytics and no consent banner.
+- Settings: `POSTHOG_PROJECT_API_KEY` turns on browser analytics; `POSTHOG_ENABLED=true` adds backend events and error tracking. `POSTHOG_HOST` is the ingestion host (default `https://eu.i.posthog.com`; a US project uses `https://us.i.posthog.com`). `POSTHOG_RELAY=true` relays EU PostHog through `PUBLIC_URL/ph-relay`, past adblockers; then set `POSTHOG_HOST=PUBLIC_URL/ph-relay`.
+- Without it: no analytics.
 
 ```sh
 curl -s http://localhost:8080/api/v1/instance | grep -o '"analytics":{"key":"[^"]*"'
 ```
 
 **Check:** it prints `"analytics":{"key":"` and your project key.
+
+#### What analytics send, and the project settings
+
+The browser runs PostHog on every page load, with no banner. It keeps PostHog's state in memory, so it sets no cookie and writes nothing to local or session storage, and it never records sessions. It sends `$pageview` and `$pageleave`, clicks, errors in the page, and the events in `EVENTS` (`frontend/src/lib/analytics.ts`) that the frontend tracks. A signed-in person is identified by User ID alone. With `POSTHOG_ENABLED=true`, the backend sends `signed_up`, `positioning_saved`, `post_written`, `scheduled_post_created`, `scheduled_post_published`, `scheduled_post_failed`, `trial_started`, `subscription_paid` and `top_up_added`, keyed by User ID, and at X sign-in merges the browser's anonymous ID into the User so one person runs from the landing page to payment.
+
+This rests on legitimate interest, not consent, as long as your PostHog project matches it. In the project's settings:
+
+- Switch off session replay (Session replay: Record user sessions off). Pumpkit's pages already start PostHog with recording disabled; the project setting keeps it off for anything else that sends to the project.
+- Set IP data capture to discard client IP data (Project, General: IP data capture configuration). PostHog's GeoIP transformation runs before the IP is discarded, so events keep their country, region and city while `$ip` is never stored. Leave the GeoIP transformation on.
+
+Your own Privacy Policy states legitimate interest (art. 6(1)(f) GDPR) as the legal basis for analytics and server events, and how a User objects. Pumpkit's own Privacy Policy, in `frontend/src/features/legal/documents/`, is an example.
 
 #### Signup funnel
 
