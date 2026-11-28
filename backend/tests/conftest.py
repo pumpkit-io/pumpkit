@@ -859,10 +859,7 @@ def lift_suspension(db) -> Callable[[str], Awaitable[None]]:
 
 @pytest.fixture
 def fake_posthog(monkeypatch) -> RecordingPostHog:
-    """
-    Record what every module would send to PostHog: product events in `captures`,
-    anonymous IDs joined to Users in `merges`, reported errors in `exceptions`.
-    """
+    """Record what every module would send to PostHog."""
     fake = RecordingPostHog()
     # Every module imports the one `posthog_client`, so swapping its methods reaches them all.
     for method in ("capture", "merge", "identify", "capture_exception"):
