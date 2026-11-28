@@ -176,8 +176,7 @@ Ai sensi del GDPR hai il diritto di:
 - ottenere la cancellazione dei tuoi dati;
 - limitare il modo in cui i tuoi dati vengono trattati;
 - ricevere in un formato leggibile da dispositivo automatico i dati che hai fornito al Gestore e farli trasmettere a un altro fornitore (portabilità);
-- opporti al trattamento basato sul legittimo interesse;
-- revocare il consenso in qualsiasi momento, senza pregiudicare la liceità del trattamento effettuato prima della revoca.
+- opporti al trattamento basato sul legittimo interesse.
 
 Per esercitare uno qualsiasi di questi diritti, scrivi a support@pumpkit.io dall'indirizzo email del tuo account. Il Gestore risponde entro un mese e può chiederti prima di confermare la tua identità.
 

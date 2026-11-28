@@ -176,8 +176,7 @@ Under the GDPR you have the right to:
 - have your data deleted (erasure);
 - restrict how your data is processed;
 - receive the data you gave the Operator in a machine-readable format and have it sent to another provider (portability);
-- object to processing based on legitimate interest;
-- withdraw your consent at any time, without affecting processing that took place before you withdrew it.
+- object to processing based on legitimate interest.
 
 To use any of these rights, write to support@pumpkit.io from the email address of your account. The Operator answers within one month and may ask you to confirm your identity first.
 
