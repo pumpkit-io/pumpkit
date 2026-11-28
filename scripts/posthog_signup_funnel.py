@@ -9,13 +9,17 @@ import os
 import sys
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import httpx
 
 NAME = "Signup funnel"
 DESCRIPTION = "From the landing page to a Subscription's first payment. Managed by scripts/posthog_signup_funnel.py."
 CONVERSION_WINDOW_DAYS = 30
+# Longer than the conversion window, so people who landed a while ago have had time to pay after a Trial.
+DATE_RANGE_DAYS = 90
+
+Kind = Literal["dashboards", "insights"]
 
 
 @dataclass(frozen=True)
@@ -58,7 +62,7 @@ def funnel_query(env: str) -> dict[str, Any]:
             "kind": "FunnelsQuery",
             "series": series,
             "properties": [{"key": "env", "value": [env], "operator": "exact", "type": "event"}],
-            "dateRange": {"date_from": f"-{CONVERSION_WINDOW_DAYS}d"},
+            "dateRange": {"date_from": f"-{DATE_RANGE_DAYS}d"},
             "funnelsFilter": {
                 "funnelOrderType": "ordered",
                 "funnelVizType": "steps",
@@ -74,44 +78,74 @@ class PostHogProject:
         self._client = client
         self._base = f"/api/projects/{project_id}"
 
-    def find_by_name(self, kind: str, name: str) -> Optional[dict[str, Any]]:
+    def find_by_name(self, kind: Kind, name: str) -> Optional[dict[str, Any]]:
         for item in self._list(kind, name):
             if item.get("name") == name and not item.get("deleted"):
                 return item
         return None
 
-    def create(self, kind: str, body: dict[str, Any]) -> dict[str, Any]:
-        return self._send("POST", f"{self._base}/{kind}/", json=body)
+    def create(self, kind: Kind, body: dict[str, Any]) -> dict[str, Any]:
+        return _object(self._send("POST", f"{self._base}/{kind}/", json=body), kind)
 
-    def update(self, kind: str, item_id: int, body: dict[str, Any]) -> dict[str, Any]:
-        return self._send("PATCH", f"{self._base}/{kind}/{item_id}/", json=body)
+    def update(self, kind: Kind, item_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        return _object(self._send("PATCH", f"{self._base}/{kind}/{item_id}/", json=body), kind)
 
-    def _list(self, kind: str, name: str) -> Iterator[dict[str, Any]]:
+    def _list(self, kind: Kind, name: str) -> Iterator[dict[str, Any]]:
         # PostHog may ignore `search` on some endpoints, so every page is matched by exact name.
         page: Optional[str] = f"{self._base}/{kind}/"
         params: Optional[dict[str, str]] = {"search": name}
         while page:
-            data = self._send("GET", page, params=params)
-            yield from data.get("results", [])
-            page, params = data.get("next"), None
+            data = _object(self._send("GET", page, params=params), f"the {kind} list")
+            results, next_page = data.get("results"), data.get("next")
+            if not isinstance(results, list) or not isinstance(next_page, (str, type(None))):
+                raise SetupError(
+                    f"PostHog's {kind} list has no `results` list or a bad `next` link."
+                )
+            yield from (_object(item, kind) for item in results)
+            page, params = next_page, None
 
-    def _send(self, method: str, url: str, **kwargs: Any) -> dict[str, Any]:
+    def _send(self, method: str, url: str, **kwargs: Any) -> Any:
         try:
             response = self._client.request(method, url, **kwargs)
         except httpx.HTTPError as exc:
             raise SetupError(f"Could not reach PostHog at {self._client.base_url}: {exc}") from exc
+        where = f"{method} {response.url.path}"
         if response.status_code in (401, 403):
             raise SetupError(
                 f"PostHog refused POSTHOG_PERSONAL_API_KEY (HTTP {response.status_code}). "
                 "Check the key, that it can reach this project, and that it has the "
                 "insight:write and dashboard:write scopes."
             )
-        if response.is_error:
+        if response.is_redirect:
             raise SetupError(
-                f"PostHog answered HTTP {response.status_code} to {method} {response.url.path}: "
-                f"{response.text[:500]}"
+                f"PostHog redirected {where} to {response.headers['Location']}. "
+                "Set POSTHOG_UI_HOST to the host it points to."
             )
-        return response.json()
+        if not response.is_success:
+            raise SetupError(
+                f"PostHog answered HTTP {response.status_code} to {where}: {response.text[:500]} "
+                "Check that POSTHOG_UI_HOST is your PostHog app host."
+            )
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise SetupError(
+                f"{self._client.base_url} answered {where} with something other than JSON. "
+                "Check that POSTHOG_UI_HOST is your PostHog app host."
+            ) from exc
+
+
+def _object(data: Any, what: str) -> dict[str, Any]:
+    if not isinstance(data, dict):
+        raise SetupError(f"PostHog answered with an unexpected reply for {what}.")
+    return data
+
+
+def _id(item: dict[str, Any], kind: Kind) -> int:
+    item_id = item.get("id")
+    if not isinstance(item_id, int) or isinstance(item_id, bool):
+        raise SetupError(f"PostHog answered with one of the {kind} missing its numeric `id`.")
+    return item_id
 
 
 def set_up_signup_funnel(project: PostHogProject, env: str) -> int:
@@ -119,8 +153,8 @@ def set_up_signup_funnel(project: PostHogProject, env: str) -> int:
     if dashboard is None:
         dashboard = project.create("dashboards", {"name": NAME, "description": DESCRIPTION})
     else:
-        project.update("dashboards", dashboard["id"], {"description": DESCRIPTION})
-    dashboard_id = dashboard["id"]
+        project.update("dashboards", _id(dashboard, "dashboards"), {"description": DESCRIPTION})
+    dashboard_id = _id(dashboard, "dashboards")
 
     body: dict[str, Any] = {
         "name": NAME,
@@ -132,10 +166,12 @@ def set_up_signup_funnel(project: PostHogProject, env: str) -> int:
     if insight is None:
         project.create("insights", {**body, "dashboards": [dashboard_id]})
     else:
-        on_dashboards = list(insight.get("dashboards") or [])
+        on_dashboards = insight.get("dashboards") or []
+        if not isinstance(on_dashboards, list):
+            raise SetupError("PostHog answered with an insight whose `dashboards` is not a list.")
         if dashboard_id not in on_dashboards:
-            on_dashboards.append(dashboard_id)
-        project.update("insights", insight["id"], {**body, "dashboards": on_dashboards})
+            on_dashboards = [*on_dashboards, dashboard_id]
+        project.update("insights", _id(insight, "insights"), {**body, "dashboards": on_dashboards})
     return dashboard_id
 
 
@@ -144,7 +180,9 @@ def main(
     environ: Mapping[str, str] = os.environ,
     transport: Optional[httpx.BaseTransport] = None,
 ) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
+    parser = argparse.ArgumentParser(
+        description=f"Create or update the {NAME!r} insight and dashboard in a PostHog project."
+    )
     parser.add_argument(
         "--env",
         default="prod",

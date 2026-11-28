@@ -36,8 +36,9 @@ EXPECTED_EVENTS = [
 class FakePostHog:
     """An in-memory PostHog project API, answering the insight and dashboard endpoints."""
 
-    def __init__(self, *, refuse_key: bool = False) -> None:
+    def __init__(self, *, refuse_key: bool = False, answer: httpx.Response | None = None) -> None:
         self.refuse_key = refuse_key
+        self.answer = answer
         self.requests: list[httpx.Request] = []
         self.insights: dict[int, dict] = {}
         self.dashboards: dict[int, dict] = {}
@@ -55,6 +56,8 @@ class FakePostHog:
         self.requests.append(request)
         if self.refuse_key or request.headers.get("Authorization") != f"Bearer {KEY}":
             return httpx.Response(401, json={"detail": "Invalid personal API key."})
+        if self.answer is not None:
+            return self.answer
         prefix = f"/api/projects/{PROJECT_ID}/"
         assert request.url.path.startswith(prefix), request.url.path
         kind, _, rest = request.url.path[len(prefix) :].partition("/")
@@ -106,6 +109,7 @@ def test_first_run_creates_the_funnel_insight_on_a_new_dashboard(capsys):
     assert source["funnelsFilter"]["funnelOrderType"] == "ordered"
     assert source["funnelsFilter"]["funnelWindowInterval"] == 30
     assert source["funnelsFilter"]["funnelWindowIntervalUnit"] == "day"
+    assert source["dateRange"] == {"date_from": "-90d"}
 
     assert (
         capsys.readouterr().out.strip() == f"{HOST}/project/{PROJECT_ID}/dashboard/{dashboard_id}"
@@ -174,3 +178,48 @@ def test_refused_key_fails_with_a_clear_message(capsys):
     assert "refused" in err
     assert "POSTHOG_PERSONAL_API_KEY" in err
     assert KEY not in err
+
+
+def test_redirect_fails_naming_the_host_setting_and_where_it_points(capsys):
+    fake = FakePostHog(
+        answer=httpx.Response(
+            301, headers={"Location": "https://us.posthog.com/api/projects/4242/"}
+        )
+    )
+
+    assert run(fake) == 1
+
+    err = capsys.readouterr().err
+    assert "POSTHOG_UI_HOST" in err
+    assert "https://us.posthog.com/api/projects/4242/" in err
+    assert KEY not in err
+
+
+def test_non_json_reply_fails_naming_the_host_setting(capsys):
+    fake = FakePostHog(
+        answer=httpx.Response(200, text="<html>Login</html>", headers={"Content-Type": "text/html"})
+    )
+
+    assert run(fake) == 1
+
+    err = capsys.readouterr().err
+    assert "POSTHOG_UI_HOST" in err
+    assert KEY not in err
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"next": None},
+        {"next": None, "results": "not a list"},
+        {"next": None, "results": [{"name": "Signup funnel", "deleted": False}]},
+        ["not", "an", "object"],
+    ],
+    ids=["no-results", "results-not-list", "match-without-id", "not-an-object"],
+)
+def test_unexpected_reply_shape_fails_with_a_clear_message(answer, capsys):
+    fake = FakePostHog(answer=httpx.Response(200, json=answer))
+
+    assert run(fake) == 1
+
+    assert "PostHog" in capsys.readouterr().err
