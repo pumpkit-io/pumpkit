@@ -238,6 +238,20 @@ curl -s http://localhost:8080/api/v1/instance | grep -o '"analytics":{"key":"[^"
 
 **Check:** it prints `"analytics":{"key":"` and your project key.
 
+#### Signup funnel
+
+`scripts/posthog_signup_funnel.py` creates a "Signup funnel" insight in your PostHog project, from a pageview of the landing page to a Subscription's first payment, and a "Signup funnel" dashboard holding it. It keeps events whose `env` matches the backend's `ENV` and counts a person who completes the steps in order within 30 days. Running it again updates both in place.
+
+It needs a [personal API key](https://posthog.com/docs/api/personal-api-keys) with the `insight:write` and `dashboard:write` scopes, and the project's numeric ID, shown in the PostHog app's URL (`/project/<ID>/`) and in its project settings. Run it from `backend/`, with `POSTHOG_UI_HOST` set to your PostHog app host (`https://us.posthog.com` for a US project):
+
+```sh
+cd backend
+POSTHOG_UI_HOST=https://eu.posthog.com POSTHOG_PROJECT_ID=12345 POSTHOG_PERSONAL_API_KEY=phx_... \
+  uv run python ../scripts/posthog_signup_funnel.py --env prod
+```
+
+**Check:** it prints the dashboard's URL, which opens the funnel in PostHog. A missing setting or a refused key ends it with a message naming the setting.
+
 ## Add or change a setting
 
 To add a setting that `.env` does not hold yet, pass it to `scripts/setup.sh` as an environment variable, then restart the services that changed:

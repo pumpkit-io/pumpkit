@@ -6,6 +6,7 @@ Before 1.0, upgrades may need manual steps. Read the section for every version b
 
 ## [Unreleased]
 
+- Self-hosters running PostHog can set up a "Signup funnel" insight and dashboard, from the landing page to the first payment, with one script, `scripts/posthog_signup_funnel.py` (see `docs/self-hosting.md`).
 - Links to Pumpkit now show the landing page's title and description in their preview, saying Pumpkit writes and schedules your X posts and that your AI agents can run it through the MCP.
 
 ## [0.16.1] - 2026-11-27
