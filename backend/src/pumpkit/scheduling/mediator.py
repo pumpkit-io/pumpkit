@@ -405,6 +405,7 @@ async def create_scheduled_post(
             on_committed=lambda: publish.capture_created(scheduled_post, post_now=True),
         )
     await db.commit()
+    # Also a Post now handed to the publisher, which publishes it on its next pass.
     publish.capture_created(scheduled_post, post_now=new.publish_now)
     return scheduled_post_response(scheduled_post, now=now)
 

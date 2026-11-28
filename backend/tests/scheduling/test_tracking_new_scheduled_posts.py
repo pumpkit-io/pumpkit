@@ -202,3 +202,17 @@ async def test_post_now_that_breaks_while_publishing_is_still_tracked_as_created
 
     assert response.status_code == 500
     assert len(fake_posthog.events("scheduled_post_created")) == 1
+
+
+async def test_with_posthog_disabled_scheduling_hands_nothing_to_posthog(
+    client, subscribed, fixed_clock, posthog_sdk_calls, connect_x, post_with
+):
+    await connect_x()
+
+    response = await client.post(
+        SCHEDULED_POSTS,
+        json={"post_id": await post_with("Shipping on Monday."), "publish_at": PUBLISH_AT},
+    )
+
+    assert response.status_code == 201, response.text
+    assert posthog_sdk_calls == []

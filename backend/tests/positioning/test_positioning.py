@@ -172,3 +172,12 @@ async def test_a_draft_started_for_a_user_deleted_while_waiting_starts_nothing(
 
     assert response.status_code == 202
     assert (await db.scalar(select(func.count()).select_from(PositioningDraftRecord))) == 0
+
+
+async def test_with_posthog_disabled_saving_a_positioning_hands_nothing_to_posthog(
+    client, subscribed, posthog_sdk_calls
+):
+    response = await client.put(POSITIONING, json={"text": TEXT})
+
+    assert response.status_code == 200
+    assert posthog_sdk_calls == []

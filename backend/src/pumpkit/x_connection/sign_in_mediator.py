@@ -10,7 +10,6 @@ from pumpkit.auth.service import sessions, users
 from pumpkit.auth.sign_up_allowlist import EMAIL_NOT_ALLOWED, may_sign_in
 from pumpkit.core.analytics import posthog_client
 from pumpkit.core.config import settings
-from pumpkit.core.logging import logger
 from pumpkit.core.photos import PhotoFetcher
 from pumpkit.x_connection import service, sign_in_service
 from pumpkit.x_connection.profile_photo import sync_photo
@@ -132,14 +131,10 @@ async def complete_sign_in(
 
 
 def _report_sign_in(*, user_id: str, created: bool, analytics_id: Optional[str]) -> None:
-    try:
-        if analytics_id is not None:
-            posthog_client.merge(analytics_id, user_id)
-        if created:
-            posthog_client.capture("signed_up", distinct_id=user_id, properties={"method": "x"})
-    except Exception:
-        # The session is already committed; analytics must not turn it into a failed sign-in.
-        logger.exception("Reporting X sign-in to PostHog failed")
+    if analytics_id is not None:
+        posthog_client.merge(analytics_id, user_id)
+    if created:
+        posthog_client.capture("signed_up", distinct_id=user_id, properties={"method": "x"})
 
 
 def _failed(code: str, *, status_code: int = 400) -> JSONResponse:

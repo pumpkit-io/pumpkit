@@ -27,6 +27,22 @@ def test_capture_exception_swallows_sdk_errors():
     sdk.capture_exception.assert_called_once()
 
 
+def test_capture_and_merge_log_and_swallow_sdk_errors(caplog):
+    client = PostHogClient()
+    sdk = MagicMock()
+    sdk.capture.side_effect = RuntimeError("sdk down")
+    sdk.alias.side_effect = RuntimeError("sdk down")
+    client._client = sdk
+
+    client.capture("signed_up", "user_1", {"method": "x"})
+    client.merge("anon-123", "user_1")
+
+    sdk.capture.assert_called_once()
+    sdk.alias.assert_called_once()
+    assert "PostHog capture of signed_up failed" in caplog.text
+    assert "PostHog merge failed" in caplog.text
+
+
 @pytest.fixture
 def enabled_client(monkeypatch) -> Iterator[tuple[PostHogClient, list[dict[str, Any]]]]:
     """An enabled client whose SDK hands each outgoing event to the list instead of sending it."""

@@ -47,11 +47,15 @@ class PostHogClient:
     ) -> None:
         if not self._client:
             return
-        self._client.capture(
-            distinct_id=distinct_id,
-            event=event,
-            properties=dict(properties) if properties else None,
-        )
+        try:
+            self._client.capture(
+                distinct_id=distinct_id,
+                event=event,
+                properties=dict(properties) if properties else None,
+            )
+        except Exception:
+            # Callers capture after committing, so never raise; the SDK re-raises in debug mode.
+            logger.exception("PostHog capture of %s failed", event)
 
     def identify(
         self,
@@ -77,7 +81,10 @@ class PostHogClient:
         """
         if not self._client:
             return
-        self._client.alias(previous_id=user_id, distinct_id=anonymous_id)
+        try:
+            self._client.alias(previous_id=user_id, distinct_id=anonymous_id)
+        except Exception:
+            logger.exception("PostHog merge failed")
 
     def feature_enabled(
         self,
