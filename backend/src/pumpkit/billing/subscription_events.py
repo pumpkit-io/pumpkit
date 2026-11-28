@@ -9,11 +9,12 @@ from typing import Any, Literal, Optional
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, SessionTransaction
 
 from pumpkit.billing.gateway import SubscriptionState
 from pumpkit.billing.subscription_status import SubscriptionStatus
 from pumpkit.core.analytics import posthog_client
+from pumpkit.core.logging import logger
 
 # Before these, no payment has gone through, so reaching `active` is the first payment.
 _UNPAID_STATUSES: set[Optional[SubscriptionStatus]] = {None, "incomplete", "trialing"}
@@ -83,8 +84,10 @@ def _event(
 
 def send_after_commit(db: AsyncSession, events: list[SubscriptionEvent]) -> None:
     """
-    Capture `events` once the session's transaction commits; a rollback drops them. The commit is
-    what makes them true, and the next sync finds no transition, so each is sent once.
+    Capture `events` once the session's outermost transaction commits; its rollback drops them,
+    and a savepoint committing or rolling back changes neither. The commit is what makes them true,
+    and the next sync finds no transition, so each is sent once. A capture that fails is logged and
+    the others still go, since the commit has already stored the change.
     """
     if not events:
         return
@@ -92,15 +95,23 @@ def send_after_commit(db: AsyncSession, events: list[SubscriptionEvent]) -> None
     session.info.setdefault(_PENDING, []).extend(events)
     if not event.contains(session, "after_commit", _capture_pending):
         event.listen(session, "after_commit", _capture_pending)
-        event.listen(session, "after_rollback", _drop_pending)
+        event.listen(session, "after_transaction_end", _drop_pending)
 
 
 def _capture_pending(session: Session) -> None:
+    # SQLAlchemy dispatches `after_commit` for a released savepoint too.
+    if session.get_nested_transaction() is not None:
+        return
     for pending in session.info.pop(_PENDING, []):
-        posthog_client.capture(
-            pending.name, distinct_id=pending.user_id, properties=pending.properties
-        )
+        try:
+            posthog_client.capture(
+                pending.name, distinct_id=pending.user_id, properties=pending.properties
+            )
+        except Exception:
+            logger.exception("Sending %s failed", pending.name)
 
 
-def _drop_pending(session: Session) -> None:
-    session.info.pop(_PENDING, None)
+def _drop_pending(session: Session, transaction: SessionTransaction) -> None:
+    # A commit has taken its events already, so any left when the outermost ends were rolled back.
+    if transaction.parent is None:
+        session.info.pop(_PENDING, None)
