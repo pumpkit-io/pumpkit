@@ -255,6 +255,14 @@ async def test_feedback_returns_a_new_version_with_the_next_number(client, post_
     assert version["starting_text"] is None
 
 
+async def test_a_feedback_version_sends_no_post_written(client, post_id, fake_llm, fake_posthog):
+    fake_llm.replies = [{"post": "final 2"}]
+
+    await written_version(client, post_id, "make it shorter")
+
+    assert fake_posthog.events("post_written") == []
+
+
 async def test_feedback_on_a_single_post_runs_the_revise_call_then_the_revision_humanizer(
     client, post_id, fake_llm
 ):

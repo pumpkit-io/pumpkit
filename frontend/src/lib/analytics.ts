@@ -251,7 +251,7 @@ export const EVENTS = {
   },
   scheduled_post_created: {
     description:
-      "Post page or the schedule_post and post_now tools: created a Scheduled post from the Post's Text. Props: format (post | thread), part_count (number), post_now (boolean), destination (profile | community), share_with_followers (boolean, only for a Community).",
+      "Post page or the schedule_post and post_now tools: created a Scheduled post from the Post's Text. Props: format (post | thread), part_count (number), source (always final: copied from the Text), post_now (boolean), destination (profile | community), share_with_followers (boolean, only for a Community).",
   },
   scheduled_post_published: {
     description:

@@ -195,7 +195,7 @@ describe('Persona: the Positioning panel', () => {
     expect(positioningService.save).toHaveBeenCalledWith('  I post about pricing.\n');
     expect(textarea).toHaveValue('I post about pricing.');
     expect(region.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(track).toHaveBeenCalledWith('positioning_saved');
+    expect(track).not.toHaveBeenCalledWith('positioning_saved');
 
     fireEvent.change(textarea, { target: { value: 'I post about pricing and churn.' } });
 
@@ -296,7 +296,6 @@ describe('Persona: the Positioning panel', () => {
     expect(textarea).not.toHaveAttribute('aria-invalid');
     expect(region.getByRole('button', { name: 'Save' })).toBeEnabled();
     expect(region.queryByText('Saved')).not.toBeInTheDocument();
-    expect(track).not.toHaveBeenCalledWith('positioning_saved');
   });
 
   it('marks the textarea invalid when the server refuses the text, until the next edit', async () => {
