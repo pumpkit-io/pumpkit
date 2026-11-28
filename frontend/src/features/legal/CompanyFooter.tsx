@@ -11,12 +11,12 @@ function copyrightLine({ name, vat_id }: OperatorDetails): string {
 }
 
 /**
- * The Operator's name and VAT ID, the legal links, Cookie settings and the support address, at the
+ * The Operator's name and VAT ID, the legal links and the support address, at the
  * foot of every public page. Each part shows only where the Instance has it (ADR 0011).
  */
 export function CompanyFooter({ className }: { className?: string }) {
-  const { operator, analytics, support_email } = useInstance();
-  if (!operator && !analytics && !support_email) return null;
+  const { operator, support_email } = useInstance();
+  if (!operator && !support_email) return null;
   return (
     <footer
       className={cn('border-t border-border px-6 py-8 text-xs text-muted-foreground', className)}

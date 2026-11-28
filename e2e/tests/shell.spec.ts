@@ -13,13 +13,6 @@ test.describe('logged out', () => {
 test.describe('logged in', () => {
   const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Main' }).first();
 
-  // A stored refusal keeps the Analytics consent banner, shown only with PostHog configured, off the page.
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() =>
-      localStorage.setItem('pumpkit:analytics-consent', JSON.stringify('denied')),
-    );
-  });
-
   test('/ and /home open New post, with the Brief box and the user name', async ({ page }) => {
     for (const path of ['/', '/home']) {
       await page.goto(path);

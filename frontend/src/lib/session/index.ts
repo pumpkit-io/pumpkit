@@ -1,7 +1,7 @@
 import { isAxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { hardRedirect } from '@/lib/navigation';
 import { storage } from '@/lib/storage';
-import { POSTHOG_IDENTIFIED_KEY, resetPostHog } from '@/lib/analyticsConsent';
+import { resetPostHog } from '@/lib/analyticsClient';
 import { api, performRefresh } from '@/services/apiService';
 import { ACCOUNT_DELETED_PATH, SIGN_IN_ERROR, signInPath } from './signInError';
 import {
@@ -90,7 +90,6 @@ async function endNow(reason: EndSessionReason): Promise<void> {
   clearSession();
   // Another User may sign in next on this browser.
   storage.remove('recent-drafts');
-  sessionStorage.removeItem(POSTHOG_IDENTIFIED_KEY);
   resetPostHog();
   notify(null);
   hardRedirect(ROUTE_AFTER_END[reason]);

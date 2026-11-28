@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { CookieSettingsButton } from '@/features/analyticsConsent/CookieSettingsButton';
 import { useInstance } from '@/features/instance/useInstance';
 import { LEGAL_LINKS } from './documents';
 
 /**
- * The legal links where the Instance has Operator details, and Cookie settings where it has
- * analytics (ADR 0011). `children` are further list items after them; with none of these, nothing.
+ * The legal links where the Instance has Operator details (ADR 0011). `children` are further list
+ * items after them; with neither, nothing.
  */
 export function LegalLinks({
   className,
@@ -21,10 +20,10 @@ export function LegalLinks({
   newTab?: boolean;
   children?: ReactNode;
 }) {
-  const { operator, analytics } = useInstance();
-  if (!operator && !analytics && !children) return null;
+  const { operator } = useInstance();
+  if (!operator && !children) return null;
   return (
-    <nav aria-label={operator ? 'Legal' : children ? 'Support' : 'Cookies'} className={className}>
+    <nav aria-label={operator ? 'Legal' : 'Support'} className={className}>
       <ul className={listClassName}>
         {operator &&
           LEGAL_LINKS.map(({ path, label }) => (
@@ -40,11 +39,6 @@ export function LegalLinks({
               )}
             </li>
           ))}
-        {analytics && (
-          <li>
-            <CookieSettingsButton className={linkClassName} />
-          </li>
-        )}
         {children}
       </ul>
     </nav>

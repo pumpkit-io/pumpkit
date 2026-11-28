@@ -1338,6 +1338,7 @@ describe('Settings', () => {
       key: 'phc_test',
       host: 'https://eu.i.posthog.com',
       ui_host: 'https://eu.posthog.com',
+      env: 'prod',
     };
 
     it('links to the company details, the Privacy Policy and the Terms in a new tab', async () => {
@@ -1355,18 +1356,19 @@ describe('Settings', () => {
       }
     });
 
-    it('offers Cookie settings next to the legal links', async () => {
+    it('offers no Cookie settings next to the legal links on an Instance with analytics', async () => {
       renderSettings({ instance: { ...WITH_OPERATOR, analytics: ANALYTICS } });
 
       const legal = within(await screen.findByRole('navigation', { name: 'Legal' }));
-      expect(legal.getByRole('button', { name: 'Cookie settings' })).toBeInTheDocument();
+      expect(legal.queryByRole('button', { name: 'Cookie settings' })).not.toBeInTheDocument();
     });
 
-    it('offers only Cookie settings on an Instance with analytics but no Operator details', async () => {
+    it('has no footer links on an Instance with analytics but no Operator details', async () => {
       renderSettings({ instance: { ...SELLS_PLANS, analytics: ANALYTICS } });
 
-      expect(await screen.findByRole('button', { name: 'Cookie settings' })).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Privacy Policy' })).not.toBeInTheDocument();
+      await card('Profile');
+      expect(screen.queryByRole('navigation', { name: 'Legal' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Cookie settings' })).not.toBeInTheDocument();
     });
 
     it('has no legal links or Cookie settings on an Instance with neither', async () => {

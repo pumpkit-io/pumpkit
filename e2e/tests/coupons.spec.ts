@@ -54,7 +54,6 @@ async function recipient(page: Page, scenario = 'new'): Promise<Recipient> {
       'pumpkit:session',
       JSON.stringify({ accessToken: token, expiresAt: '2099-01-01T00:00:00.000Z' }),
     );
-    localStorage.setItem('pumpkit:analytics-consent', JSON.stringify('denied'));
   }, saved.token);
   return saved;
 }

@@ -148,6 +148,7 @@ const WITH_ANALYTICS: Instance = {
     key: 'phc_test',
     host: 'https://eu.i.posthog.com',
     ui_host: 'https://eu.posthog.com',
+    env: 'prod',
   },
 };
 
@@ -600,14 +601,8 @@ describe('Landing footer', () => {
     );
   });
 
-  it('offers Cookie settings', () => {
+  it('offers no Cookie settings, analytics or not', () => {
     renderLanding({ ...WITH_OPERATOR, analytics: WITH_ANALYTICS.analytics });
-    const footer = screen.getByRole('contentinfo');
-    expect(within(footer).getByRole('button', { name: 'Cookie settings' })).toBeInTheDocument();
-  });
-
-  it('offers no Cookie settings on an Instance without analytics', () => {
-    renderLanding(WITH_OPERATOR);
     const footer = screen.getByRole('contentinfo');
     expect(
       within(footer).queryByRole('button', { name: 'Cookie settings' }),
@@ -628,12 +623,9 @@ describe('Landing footer', () => {
     );
   });
 
-  it('shows only Cookie settings on an Instance with analytics but no Operator details', () => {
+  it('has no footer on an Instance with analytics but no Operator details or support address', () => {
     renderLanding(WITH_ANALYTICS);
-    const footer = screen.getByRole('contentinfo');
-    expect(within(footer).getByRole('button', { name: 'Cookie settings' })).toBeInTheDocument();
-    expect(within(footer).queryByRole('link')).not.toBeInTheDocument();
-    expect(within(footer).queryByText(/©/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
   });
 
   it('shows only the support address on an Instance with it but no Operator details', () => {
@@ -648,7 +640,7 @@ describe('Landing footer', () => {
     expect(within(footer).queryByText(/©/)).not.toBeInTheDocument();
   });
 
-  it('has no footer on an Instance with neither Operator details nor analytics', () => {
+  it('has no footer on an Instance with neither Operator details nor a support address', () => {
     renderLanding();
     expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
   });

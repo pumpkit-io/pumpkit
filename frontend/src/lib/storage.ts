@@ -5,9 +5,7 @@ export type StorageKey =
   | 'paid-signup'
   | 'coupon-redemption'
   | 'theme'
-  | 'posthog-identified'
   | 'session'
-  | 'analytics-consent'
   | 'recent-drafts'
   | 'return-to'
   | 'x-connection-return';

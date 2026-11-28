@@ -10,7 +10,6 @@ vi.mock('posthog-js', () => {
     init: vi.fn(() => {
       posthog.__loaded = true;
     }),
-    opt_in_capturing: vi.fn(),
     // Records whether PostHog was initialised at the moment of each identification.
     identify: vi.fn(() => posthog.__loaded),
     register: vi.fn(),
@@ -19,14 +18,14 @@ vi.mock('posthog-js', () => {
   };
   return { default: posthog };
 });
-vi.mock('@/lib/analyticsConsent', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/analyticsConsent')>()),
+vi.mock('@/lib/analyticsClient', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/analyticsClient')>()),
   resetPostHog: vi.fn(),
 }));
 
 import { hardRedirect } from '@/lib/navigation';
 import posthog from 'posthog-js';
-import { grantAnalyticsConsent, resetPostHog, startAnalytics } from '@/lib/analyticsConsent';
+import { resetPostHog, startAnalytics } from '@/lib/analyticsClient';
 import { SESSION_STORAGE_KEY, session } from '@/lib/session';
 import { api } from '@/services/apiService';
 import { AuthProvider, useAuth } from './AuthContext';
@@ -38,6 +37,7 @@ const ANALYTICS = {
   key: 'phc_test',
   host: 'https://eu.i.posthog.com',
   ui_host: 'https://eu.posthog.com',
+  env: 'prod',
 };
 
 type Answer = { status: number; data?: unknown } | 'network';
@@ -150,45 +150,36 @@ describe('AuthProvider bootstrap', () => {
 });
 
 describe('AuthProvider analytics identity', () => {
-  it('never identifies a signed-in User without Analytics consent', async () => {
+  it('identifies the signed-in person by User ID alone, with no email or name', async () => {
     session.start('t', inMinutes(60));
-    const backend = fakeBackend();
+    fakeBackend();
     const { result } = renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
+
+    await waitFor(() => expect(posthog.identify).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(posthog.identify).mock.calls[0]).toEqual(['user_01HZX']);
+    expect(vi.mocked(posthog.identify).mock.results[0].value).toBe(true);
+  });
+
+  it('identifies again on every page load, remembering nothing in the browser', async () => {
+    session.start('t', inMinutes(60));
+    fakeBackend();
+    const first = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(posthog.identify).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(posthog.identify).toHaveBeenCalledTimes(2));
+    expect(Object.keys(sessionStorage)).toEqual([]);
+  });
+
+  it('identifies no one when signed out', async () => {
+    const backend = fakeBackend();
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(backend.calls('/users/me')).toBe(0);
     expect(posthog.identify).not.toHaveBeenCalled();
-  });
-
-  it('identifies the person once by User ID after PostHog starts with stored consent', async () => {
-    localStorage.setItem('pumpkit:analytics-consent', '"granted"');
-    startAnalytics(ANALYTICS);
-    session.start('t', inMinutes(60));
-    fakeBackend();
-    const { result } = renderHook(() => useAuth(), { wrapper });
-    await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
-
-    await waitFor(() => expect(posthog.identify).toHaveBeenCalled());
-    expect(posthog.identify).toHaveBeenCalledTimes(1);
-    expect(posthog.identify).toHaveBeenCalledWith('user_01HZX', {
-      email: 'a@example.com',
-      first_name: 'Ada',
-      last_name: null,
-    });
-    expect(vi.mocked(posthog.identify).mock.results[0].value).toBe(true);
-  });
-
-  it('identifies a signed-in User once they accept analytics', async () => {
-    session.start('t', inMinutes(60));
-    fakeBackend();
-    const { result } = renderHook(() => useAuth(), { wrapper });
-    await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
-    expect(posthog.identify).not.toHaveBeenCalled();
-
-    act(() => grantAnalyticsConsent());
-
-    await waitFor(() => expect(posthog.identify).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(posthog.identify).mock.results[0].value).toBe(true);
   });
 });
 
