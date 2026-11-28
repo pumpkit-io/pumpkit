@@ -501,7 +501,7 @@ async def test_a_merge_or_humanizer_reply_outside_the_part_bounds_fails_the_atte
     response = await _write_thread(client, fake_llm, final=final)
 
     assert (await written_post(client, response))["writing_state"] == "not_written"
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     attempt = await _version(db)
     assert (attempt.status, attempt.format, attempt.parts) == ("failed", "thread", None)
     assert await _generations_used(client) == 0
@@ -557,7 +557,7 @@ async def test_when_every_sketch_is_outside_the_part_bounds_the_attempt_fails(
     response = await _write_thread(client, fake_llm)
 
     assert (await written_post(client, response))["writing_state"] == "not_written"
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     assert _calls(fake_llm, MERGED_THREAD) == []
     assert (await _version(db)).status == "failed"
 
@@ -570,7 +570,7 @@ async def test_a_failed_thread_humanizer_call_fails_the_attempt(
 
     response = await client.post(BRIEFS, json={"brief": BRIEF})
     assert (await written_post(client, response))["writing_state"] == "not_written"
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     assert (await _version(db)).format == "thread"
 
 

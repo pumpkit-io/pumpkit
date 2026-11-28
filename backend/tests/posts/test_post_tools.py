@@ -307,7 +307,7 @@ async def test_a_feedback_the_model_failed_leaves_the_text_and_is_reported(
     assert post["writing_state"] is None
     assert [version["number"] for version in post["versions"]] == [1]
     assert post["text"]["parts"][0]["text"] == "final 1"
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
 
 
 def _writing_call(tool: str, post_id: str, planned: dict) -> dict:
