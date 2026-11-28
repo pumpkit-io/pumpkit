@@ -12,16 +12,17 @@ let settings: AnalyticsSettings | null = null;
 // A User known while PostHog can't capture yet, identified once it can.
 let pendingUserId: string | null = null;
 
-// PostHog's own cookies and storage entries all start with one of these.
-const POSTHOG_PREFIXES = ['ph_', '__ph_'];
-
-/** Removes what PostHog stored before it ran in memory only, for visitors who accepted the old banner. */
-function removePostHogLeftovers(): void {
-  const isPostHogKey = (name: string) => POSTHOG_PREFIXES.some((prefix) => name.startsWith(prefix));
+/** Removes what this Instance's PostHog stored before it ran in memory only, for visitors who accepted the old banner. */
+function removePostHogLeftovers(key: string): void {
+  // Only names holding this Instance's key: another site's PostHog on the same parent domain keeps its own.
+  const isOwnPostHogKey = (name: string) =>
+    name.startsWith(`ph_${key}_`) ||
+    name.startsWith(`ph_conv_${key}`) ||
+    name === `__ph_opt_in_out_${key}`;
   for (const store of [window.localStorage, window.sessionStorage]) {
     Object.keys(store)
-      .filter(isPostHogKey)
-      .forEach((key) => store.removeItem(key));
+      .filter(isOwnPostHogKey)
+      .forEach((name) => store.removeItem(name));
   }
   // A cookie is only removed with the domain it was set on, and PostHog sets it on the parent domain.
   const hostParts = window.location.hostname.split('.');
@@ -31,7 +32,7 @@ function removePostHogLeftovers(): void {
   ];
   for (const cookie of document.cookie.split(';')) {
     const name = cookie.split('=')[0].trim();
-    if (!isPostHogKey(name)) continue;
+    if (!isOwnPostHogKey(name)) continue;
     for (const domain of domains) {
       document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${domain}`;
     }
@@ -113,8 +114,12 @@ function init(analytics: AnalyticsSettings): void {
 
 /** Takes the Instance's analytics settings at app start and starts PostHog. With null, it never loads. */
 export function startAnalytics(analytics: AnalyticsSettings | null): void {
-  removeRetiredKeys();
-  removePostHogLeftovers();
+  try {
+    removeRetiredKeys();
+    if (analytics) removePostHogLeftovers(analytics.key);
+  } catch {
+    // A browser that blocks storage throws on access; there is then nothing to clean up.
+  }
   settings = analytics;
   startPostHog();
 }

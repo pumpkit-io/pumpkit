@@ -169,6 +169,7 @@ it('redacts protocol query and fragment values inherited by SDK automatic events
 
 describe('Storage left by the old consent banner', () => {
   const expired = 'expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  const cookies = () => document.cookie.split('; ').sort();
 
   beforeEach(() => {
     localStorage.setItem('ph_phc_test_posthog', '{"distinct_id":"anon"}');
@@ -186,13 +187,44 @@ describe('Storage left by the old consent banner', () => {
     document.cookie = `other=; ${expired}`;
   });
 
-  it.each([
-    ['with analytics', ANALYTICS],
-    ['without analytics', null],
-  ])('is removed at start %s, leaving the rest', (_label, analytics) => {
-    startAnalytics(analytics);
+  it('is removed at start with analytics, leaving the rest', () => {
+    startAnalytics(ANALYTICS);
     expect(Object.keys(localStorage)).toEqual(['pumpkit:theme']);
     expect(Object.keys(sessionStorage)).toEqual([]);
     expect(document.cookie).toBe('other=kept');
+  });
+
+  it('keeps PostHog storage at start without analytics, removing only retired keys', () => {
+    startAnalytics(null);
+    expect(Object.keys(localStorage).sort()).toEqual(['ph_phc_test_posthog', 'pumpkit:theme']);
+    expect(Object.keys(sessionStorage)).toEqual([]);
+    expect(cookies()).toEqual([
+      '__ph_opt_in_out_phc_test=1',
+      'other=kept',
+      'ph_phc_test_posthog=%7B%7D',
+    ]);
+    document.cookie = `ph_phc_test_posthog=; ${expired}`;
+    document.cookie = `__ph_opt_in_out_phc_test=; ${expired}`;
+  });
+
+  it("leaves another site's PostHog storage on the same domain alone", () => {
+    localStorage.setItem('ph_phc_other_posthog', '{"distinct_id":"theirs"}');
+    document.cookie = 'ph_phc_other_posthog=%7B%7D; path=/';
+    startAnalytics(ANALYTICS);
+    expect(Object.keys(localStorage).sort()).toEqual(['ph_phc_other_posthog', 'pumpkit:theme']);
+    expect(cookies()).toEqual(['other=kept', 'ph_phc_other_posthog=%7B%7D']);
+    document.cookie = `ph_phc_other_posthog=; ${expired}`;
+  });
+
+  it('does not stop analytics from starting when the browser blocks storage', () => {
+    const blocked = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Access denied', 'SecurityError');
+    });
+    try {
+      expect(() => startAnalytics(ANALYTICS)).not.toThrow();
+    } finally {
+      blocked.mockRestore();
+    }
+    expect(posthog.init).toHaveBeenCalledWith('phc_test', expect.anything());
   });
 });
