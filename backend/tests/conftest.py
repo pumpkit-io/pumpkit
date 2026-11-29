@@ -60,6 +60,7 @@ import pytest_asyncio  # noqa: E402
 from fastapi import Depends, FastAPI  # noqa: E402
 from httpx import ASGITransport, AsyncClient, Response  # noqa: E402
 from httpx import Request as HttpxRequest  # noqa: E402
+from posthog import Posthog  # noqa: E402
 from slowapi.errors import RateLimitExceeded  # noqa: E402
 from sqlalchemy import event, select  # noqa: E402
 from sqlalchemy.ext.asyncio import (  # noqa: E402
@@ -865,6 +866,18 @@ def fake_posthog(monkeypatch) -> RecordingPostHog:
     for method in ("capture", "merge", "identify", "capture_exception"):
         monkeypatch.setattr(posthog_client, method, getattr(fake, method))
     return fake
+
+
+@pytest.fixture
+def posthog_sdk_calls(monkeypatch) -> list[str]:
+    """Leave the real, disabled `posthog_client` in place and record any call reaching the SDK."""
+    assert posthog_client.enabled is False and posthog_client.client is None
+    calls: list[str] = []
+    for method in ("capture", "alias", "set"):
+        monkeypatch.setattr(
+            Posthog, method, lambda self, *args, _name=method, **kwargs: calls.append(_name)
+        )
+    return calls
 
 
 def _assert_reported(fake_posthog: RecordingPostHog, response: Response, status_code: int) -> None:

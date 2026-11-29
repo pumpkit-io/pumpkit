@@ -312,3 +312,14 @@ async def test_feedback_waits_for_the_first_version(
     assert response.json()["detail"] == (
         "Pumpkit is still writing this post's first version. Give feedback once it's written."
     )
+
+
+async def test_with_posthog_disabled_a_written_post_hands_nothing_to_posthog(
+    client, ready, fake_llm, background_tasks, posthog_sdk_calls
+):
+    post_id = await _start(client, fake_llm)
+
+    await background_tasks.wait()
+
+    assert (await _post(client, post_id))["versions"] != []
+    assert posthog_sdk_calls == []

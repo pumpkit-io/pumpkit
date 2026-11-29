@@ -1,4 +1,5 @@
 from dataclasses import replace
+from unittest.mock import MagicMock
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -162,12 +163,23 @@ async def test_an_unavailable_x_account_sends_nothing(
 
 
 async def test_analytics_that_fail_do_not_block_sign_in(sign_in_browser, monkeypatch):
-    def unreachable(*args, **kwargs):
-        raise RuntimeError("PostHog is unreachable")
-
-    monkeypatch.setattr(posthog_client, "capture", unreachable)
-    monkeypatch.setattr(posthog_client, "merge", unreachable)
+    sdk = MagicMock()
+    sdk.capture.side_effect = RuntimeError("PostHog is unreachable")
+    sdk.alias.side_effect = RuntimeError("PostHog is unreachable")
+    monkeypatch.setattr(posthog_client, "_client", sdk)
 
     response = await complete(sign_in_browser, await begin(sign_in_browser, ANONYMOUS_ID))
 
     await user_id(sign_in_browser, response)
+    sdk.capture.assert_called_once()
+    sdk.alias.assert_called_once()
+
+
+async def test_with_posthog_disabled_sign_in_hands_nothing_to_posthog(
+    sign_in_browser, posthog_sdk_calls
+):
+    await user_id(
+        sign_in_browser, await complete(sign_in_browser, await begin(sign_in_browser, ANONYMOUS_ID))
+    )
+
+    assert posthog_sdk_calls == []

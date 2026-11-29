@@ -14,7 +14,6 @@ from sqlalchemy.orm import Session, SessionTransaction
 from pumpkit.billing.gateway import SubscriptionState
 from pumpkit.billing.subscription_status import SubscriptionStatus
 from pumpkit.core.analytics import posthog_client
-from pumpkit.core.logging import logger
 
 # Before these, no payment has gone through, so reaching `active` is the first payment.
 _UNPAID_STATUSES: set[Optional[SubscriptionStatus]] = {None, "incomplete", "trialing"}
@@ -103,12 +102,9 @@ def _capture_pending(session: Session) -> None:
     if session.get_nested_transaction() is not None:
         return
     for pending in session.info.pop(_PENDING, []):
-        try:
-            posthog_client.capture(
-                pending.name, distinct_id=pending.user_id, properties=pending.properties
-            )
-        except Exception:
-            logger.exception("Sending %s failed", pending.name)
+        posthog_client.capture(
+            pending.name, distinct_id=pending.user_id, properties=pending.properties
+        )
 
 
 def _drop_pending(session: Session, transaction: SessionTransaction) -> None:

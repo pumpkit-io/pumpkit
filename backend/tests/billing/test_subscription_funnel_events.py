@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from itertools import count
 from typing import Optional
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -307,20 +308,33 @@ async def test_a_rolled_back_savepoint_keeps_the_events_of_the_outer_transaction
 
 
 async def test_a_failed_capture_is_logged_and_the_other_events_still_go(
-    db, fake_billing, fake_posthog, stripe_customer, user, monkeypatch, caplog
+    db, fake_billing, stripe_customer, user, monkeypatch, caplog
 ):
-    record = fake_posthog.capture
+    sent: list[str] = []
 
-    def capture(event, distinct_id, properties=None):
+    def capture(*, distinct_id, event, properties):
         if event == "trial_started":
             raise RuntimeError("PostHog is down")
-        record(event, distinct_id, properties)
+        sent.append(event)
 
-    monkeypatch.setattr(posthog_client, "capture", capture)
+    sdk = MagicMock()
+    sdk.capture.side_effect = capture
+    monkeypatch.setattr(posthog_client, "_client", sdk)
     fake_billing.set_subscription(CUSTOMER, replace(TRIALING, status="active"))
     await service.sync_customer(db, fake_billing, user_id=user.id, customer_id=CUSTOMER)
 
     await db.commit()
 
-    assert fake_posthog.events(*EVENTS) == _for(user, _paid(after_trial=True))
-    assert "Sending trial_started failed" in caplog.text
+    assert sent == ["subscription_paid"]
+    assert "PostHog capture of trial_started failed" in caplog.text
+
+
+async def test_with_posthog_disabled_a_paid_trial_hands_nothing_to_posthog(
+    client, fake_billing, posthog_sdk_calls, stripe_customer
+):
+    fake_billing.set_subscription(CUSTOMER, replace(TRIALING, status="active"))
+
+    response = await _nudge(client, fake_billing)
+
+    assert response.status_code == 200
+    assert posthog_sdk_calls == []
