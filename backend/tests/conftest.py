@@ -53,7 +53,6 @@ import re  # noqa: E402
 from dataclasses import dataclass  # noqa: E402
 from datetime import datetime, timedelta, timezone  # noqa: E402
 from typing import Awaitable, Callable, Iterator, Optional  # noqa: E402
-from unittest.mock import MagicMock  # noqa: E402
 from urllib.parse import parse_qs, urlsplit  # noqa: E402
 
 import pytest  # noqa: E402
@@ -96,6 +95,7 @@ from pumpkit.connected_apps.service.client_metadata import (  # noqa: E402
     FakeClientMetadataFetcher,
     get_client_metadata_fetcher,
 )
+from pumpkit.core.analytics import RecordingPostHog, posthog_client  # noqa: E402
 from pumpkit.core.background import TaskRegistry, get_background_tasks  # noqa: E402
 from pumpkit.core.classifier import FakeClassifier, get_classifier  # noqa: E402
 from pumpkit.core.config import settings  # noqa: E402
@@ -858,19 +858,21 @@ def lift_suspension(db) -> Callable[[str], Awaitable[None]]:
 
 
 @pytest.fixture
-def fake_posthog(monkeypatch) -> MagicMock:
-    """Replace the PostHog client the global handler captures exceptions with."""
-    fake = MagicMock()
-    monkeypatch.setattr(errors_module, "posthog_client", fake)
+def fake_posthog(monkeypatch) -> RecordingPostHog:
+    """Record what every module would send to PostHog."""
+    fake = RecordingPostHog()
+    # Every module imports the one `posthog_client`, so swapping its methods reaches them all.
+    for method in ("capture", "merge", "identify", "capture_exception"):
+        monkeypatch.setattr(posthog_client, method, getattr(fake, method))
     return fake
 
 
-def _assert_reported(fake_posthog: MagicMock, response: Response, status_code: int) -> None:
+def _assert_reported(fake_posthog: RecordingPostHog, response: Response, status_code: int) -> None:
     assert response.status_code == status_code
     error_id = response.json()["error_id"]
     assert re.fullmatch(r"[0-9a-f]{8}", error_id)
-    fake_posthog.capture_exception.assert_called_once()
-    assert fake_posthog.capture_exception.call_args.kwargs["properties"]["error_id"] == error_id
+    [reported] = fake_posthog.exceptions
+    assert reported.properties["error_id"] == error_id
 
 
 @pytest.fixture
