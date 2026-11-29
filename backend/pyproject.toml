@@ -85,7 +85,7 @@ skip-magic-trailing-comma = false
 line-ending = "auto"
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "../scripts/posthog_signup_funnel.py"]
 typeCheckingMode = "standard"
 pythonVersion = "3.13"
 
