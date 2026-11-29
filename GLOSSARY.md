@@ -270,6 +270,3 @@ _Avoid_: ToS, terms and conditions, EULA, user agreement
 The Operator's notice of which personal data the hosted Pumpkit processes, why, with whom, for how long, and how people exercise their rights over it.
 _Avoid_: privacy notice, data policy, cookie policy (it covers cookies too)
 
-**Analytics consent**:
-A visitor's choice to allow or refuse product analytics and session recording in their browser. Until they allow it, Pumpkit sends nothing to the analytics provider.
-_Avoid_: cookie consent, tracking consent, GDPR consent
