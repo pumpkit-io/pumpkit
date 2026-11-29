@@ -30,6 +30,22 @@ async def test_saving_a_positioning_stores_it_with_when_it_was_saved(
     assert (await client.get(POSITIONING)).json() == {**response.json(), "draft": None}
 
 
+async def test_saving_a_positioning_sends_positioning_saved_for_the_user(
+    client, user, subscribed, fake_posthog
+):
+    await client.put(POSITIONING, json={"text": TEXT})
+
+    [saved] = fake_posthog.events("positioning_saved")
+    assert (saved.distinct_id, saved.properties) == (user.id, {})
+
+
+async def test_a_refused_positioning_sends_nothing(client, subscribed, fake_posthog):
+    response = await client.put(POSITIONING, json={"text": "   "})
+
+    assert response.status_code == 422
+    assert fake_posthog.events("positioning_saved") == []
+
+
 async def test_saving_again_replaces_the_positioning_and_its_time(client, subscribed, fixed_clock):
     await client.put(POSITIONING, json={"text": TEXT})
     fixed_clock.advance(timedelta(hours=1))
