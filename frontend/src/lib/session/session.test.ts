@@ -2,13 +2,13 @@ import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/navigation', () => ({ hardRedirect: vi.fn(), redirectTo: vi.fn() }));
-vi.mock('@/lib/analyticsConsent', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/analyticsConsent')>()),
+vi.mock('@/lib/analyticsClient', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/analyticsClient')>()),
   resetPostHog: vi.fn(),
 }));
 
 import { hardRedirect } from '@/lib/navigation';
-import { POSTHOG_IDENTIFIED_KEY, resetPostHog } from '@/lib/analyticsConsent';
+import { resetPostHog } from '@/lib/analyticsClient';
 import { api } from '@/services/apiService';
 import { installRefreshOnUnauthorized, SESSION_STORAGE_KEY, session } from '@/lib/session';
 import { recentDraftIds, recordDraftOpened } from '@/features/posts/list/recentDrafts';
@@ -72,27 +72,23 @@ afterEach(() => {
 describe('refresh', () => {
   it('ends the Session when the refresh is answered 401', async () => {
     session.start('old', inMinutes(5));
-    sessionStorage.setItem(POSTHOG_IDENTIFIED_KEY, '1');
     fakeBackend({ '/refresh-token': refused });
 
     await expect(session.refresh()).rejects.toBeTruthy();
 
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
     expect(session.get()).toBeNull();
-    expect(sessionStorage.getItem(POSTHOG_IDENTIFIED_KEY)).toBeNull();
     expect(resetPostHog).toHaveBeenCalledTimes(1);
     expect(hardRedirect).toHaveBeenCalledWith('/login');
   });
 
   it('ends the Session with account_suspended when the refresh is answered 401 account_suspended', async () => {
     session.start('old', inMinutes(5));
-    sessionStorage.setItem(POSTHOG_IDENTIFIED_KEY, '1');
     fakeBackend({ '/refresh-token': { status: 401, data: { detail: 'account_suspended' } } });
 
     await expect(session.refresh()).rejects.toBeTruthy();
 
     expect(session.get()).toBeNull();
-    expect(sessionStorage.getItem(POSTHOG_IDENTIFIED_KEY)).toBeNull();
     expect(resetPostHog).toHaveBeenCalledTimes(1);
     expect(hardRedirect).toHaveBeenCalledWith('/login?error=account_suspended');
   });
@@ -168,13 +164,11 @@ describe('transient refresh failures', () => {
     ['a network error', 'network' as Answer],
   ])('keep the Session in place past expiry on %s', async (_label, answer) => {
     session.start('expired', inMinutes(-5));
-    sessionStorage.setItem(POSTHOG_IDENTIFIED_KEY, '1');
     fakeBackend({ '/refresh-token': answer });
 
     await expect(session.refresh()).rejects.toBeTruthy();
 
     expect(session.get()).toEqual({ accessToken: 'expired', expiresAt: expect.any(String) });
-    expect(sessionStorage.getItem(POSTHOG_IDENTIFIED_KEY)).toBe('1');
     expect(resetPostHog).not.toHaveBeenCalled();
     expect(hardRedirect).not.toHaveBeenCalled();
   });
@@ -295,7 +289,6 @@ function otherTabWrites(key: string | null, newValue: string | null) {
 describe('other tabs', () => {
   it('ends the Session here with other_tab when another tab clears it', async () => {
     session.start('t', inMinutes(60));
-    sessionStorage.setItem(POSTHOG_IDENTIFIED_KEY, '1');
     const seen: Array<unknown> = [];
     const unsubscribe = session.subscribe((s) => seen.push(s));
     const backend = fakeBackend({});
@@ -304,7 +297,6 @@ describe('other tabs', () => {
 
     await vi.waitFor(() => expect(hardRedirect).toHaveBeenCalledWith('/login'));
     expect(seen).toEqual([null]);
-    expect(sessionStorage.getItem(POSTHOG_IDENTIFIED_KEY)).toBeNull();
     expect(resetPostHog).toHaveBeenCalledTimes(1);
     expect(backend.sent).toHaveLength(0);
     unsubscribe();
@@ -360,14 +352,12 @@ describe('signing out', () => {
     ['is unreachable', 'network' as Answer],
   ])('ends the Session even when backend logout %s', async (_label, answer) => {
     session.start('t', inMinutes(60));
-    sessionStorage.setItem(POSTHOG_IDENTIFIED_KEY, '1');
     const backend = fakeBackend({ '/logout': answer });
 
     await session.end('user');
 
     expect(backend.calls('/refresh-token')).toHaveLength(0);
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
-    expect(sessionStorage.getItem(POSTHOG_IDENTIFIED_KEY)).toBeNull();
     expect(resetPostHog).toHaveBeenCalledTimes(1);
     expect(hardRedirect).toHaveBeenCalledWith('/login');
   });
