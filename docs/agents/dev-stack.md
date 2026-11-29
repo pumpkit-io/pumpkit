@@ -82,7 +82,7 @@ shared across ports.
 Personal testing uses the configured real writing, twitterapi.io and classifier
 services. Scheduled publishing follows `PUBLISHER_ENABLED` (default `true`);
 Post now and media requests also use real X. Mail and analytics retain their
-existing configuration and consent rules. Provider URL overrides are refused in
+existing configuration. Provider URL overrides are refused in
 this personal configuration. Agent stacks keep their throwaway X and Stripe
 credentials, generated URLs and disabled publishing, mail and analytics. Their
 writing, twitterapi.io and classifier calls can still use real services.

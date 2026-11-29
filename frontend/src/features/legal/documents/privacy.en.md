@@ -106,21 +106,21 @@ For purchases identified as "Sold through Link", Sold through Link, LLC and the 
 
 ### Analytics in your browser {#data-analytics}
 
-- **What:** only if you give Analytics consent: the pages you view, what you click, session recordings with every typed input masked, errors in the page, your browser and device type, and the IP address your browser connects from. Once you are signed in, your user identifier, email address and name are linked to this data.
-- **Why:** to understand how people use Pumpkit and to find and fix problems.
-- **Legal basis:** your consent (Art. 6(1)(a) GDPR). You can withdraw it at any time, as [Cookies and browser storage](#cookies) explains.
+- **What:** on every visit to pumpkit.io, signed in or not: the pages you view and leave, what you click, the steps you take in Pumpkit (such as Continue with X, viewing the Paywall or starting a checkout), errors in the page, the site that sent you, and your browser, operating system, device type and screen size. PostHog uses the IP address your browser connects from to look up your approximate location (country, region and city), then discards the address before it stores the event. Analytics store nothing in your browser: PostHog keeps a random identifier in the page's memory, and a new one replaces it when you reload or open another page in a new tab. Pumpkit never records your session. Once you are signed in, this data is linked to your user identifier alone; your email address and name are not sent. When you start X sign-in, the page's random identifier goes to the server with the request, and once sign-in succeeds the server tells PostHog that it and your user identifier are one person, so the visit that led to your sign-in counts as yours.
+- **Why:** to understand how people find and use Pumpkit, see at which step they stop between the landing page and a Subscription, and find and fix problems.
+- **Legal basis:** the Operator's legitimate interest in measuring and improving its own product (Art. 6(1)(f) GDPR). You may object using the contact details below.
 
 ### Site statistics {#data-site-statistics}
 
-- **What:** for every visit to pumpkit.io, signed in or not: the pages you view and their titles, the site or campaign link that sent you, how long you stay and how far you scroll, your approximate location (country, region and city), and your browser, operating system, device type, screen size and language. Pumpkit counts these statistics on its own server and sends them to no one else. They store nothing in your browser and do not depend on Analytics consent. Your IP address and user agent are not stored: the server combines them with a random value into a hash that tells whether page views on the same day come from the same visitor, uses your IP address to look up your approximate location, and then discards both. The random value changes every day and the old one is deleted after about a day, so visits on different days cannot be linked.
+- **What:** for every visit to pumpkit.io, signed in or not: the pages you view and their titles, the site or campaign link that sent you, how long you stay and how far you scroll, your approximate location (country, region and city), and your browser, operating system, device type, screen size and language. Pumpkit counts these statistics on its own server and sends them to no one else. They store nothing in your browser. Your IP address and user agent are not stored: the server combines them with a random value into a hash that tells whether page views on the same day come from the same visitor, uses your IP address to look up your approximate location, and then discards both. The random value changes every day and the old one is deleted after about a day, so visits on different days cannot be linked.
 - **Why:** to count visits and see which pages people read and where they come from.
 - **Legal basis:** the Operator's legitimate interest in understanding and improving pumpkit.io (Art. 6(1)(f) GDPR).
 
 ### Server events and error reports {#data-server-events}
 
-- **What:** when a Scheduled post is Published or Failed, the server records an event under your user identifier. When the server hits an error, it sends an error report to PostHog. These do not depend on Analytics consent and store nothing in your browser.
-- **Why:** to measure whether publishing works and to fix errors.
-- **Legal basis:** the Operator's legitimate interest in running a reliable service (Art. 6(1)(f) GDPR).
+- **What:** the server records an event under your user identifier when you sign up, when you save your Positioning, when Pumpkit writes a Post's first Version, when you create a Scheduled post, when a Scheduled post is Published or Failed, when your Trial starts, when your Subscription's first payment goes through and when you buy a Top-up. It records these steps whether you take them in Pumpkit or through a Connected app. Each event carries only facts about that step, such as a Post's format and number of parts or your Plan, never the text you write. When the server hits an error, it sends an error report to PostHog. None of this stores anything in your browser.
+- **Why:** to see at which step people stop between signing up and paying, to measure whether writing and publishing work, and to fix errors.
+- **Legal basis:** the Operator's legitimate interest in measuring and improving its own product and running a reliable service (Art. 6(1)(f) GDPR). You may object using the contact details below.
 
 ## Who receives your data {#recipients}
 
@@ -134,7 +134,7 @@ The Operator shares personal data only with the providers below, and each receiv
 | twitterapi.io (reading public posts)                             | Your X account identifier, to draft your Positioning, and the handles of your Inspiration authors                                                                                 |                    |
 | OpenRouter (writing)                                             | Your Positioning, your X profile and newest posts for its draft, your Brief, your Feedback, earlier Versions of the Post, and the recent public posts of your Inspiration authors | United States      |
 | The model provider behind OpenRouter, currently OpenAI (writing) | The same as OpenRouter                                                                                                                                                            | United States      |
-| PostHog (analytics)                                              | Analytics in your browser, only after Analytics consent, and server events and error reports                                                                                      | European Union     |
+| PostHog (analytics)                                              | Analytics in your browser, server events and error reports                                                                                                                        | European Union     |
 
 The Operator may also disclose personal data to public authorities when the law requires it.
 
@@ -163,7 +163,7 @@ The Operator does not use your Briefs, Feedback or Versions to train AI models. 
 - **Coupon recovery and audit evidence:** unresolved operations retain the minimum identifiers, accepted offer and billing facts until resolved, with daily checks for stalled recovery. Resolved evidence is deleted within 90 days after resolution and the end of related benefits. An unresolved operation is not deleted merely because an account or code was deleted or disabled. These are not all tax records; the 10-year billing rule below applies only to actual invoices and legally required accounting records.
 - **The Operator’s invoices and legally required accounting records:** 10 years, as Italian tax law requires. Stripe and Sold through Link retain their own records under their privacy policies and applicable legal obligations.
 - **Analytics events, server events and error reports:** 30 days.
-- **Session recordings:** 30 days.
+- **Session recordings** made before this version of the Privacy Policy: 30 days. Pumpkit no longer records sessions.
 - **Site statistics:** 2 years.
 - **Backups:** backups of the server are overwritten on a rolling schedule, so deleted data leaves them within 30 days.
 
@@ -176,8 +176,7 @@ Under the GDPR you have the right to:
 - have your data deleted (erasure);
 - restrict how your data is processed;
 - receive the data you gave the Operator in a machine-readable format and have it sent to another provider (portability);
-- object to processing based on legitimate interest;
-- withdraw your consent at any time, without affecting processing that took place before you withdrew it.
+- object to processing based on legitimate interest.
 
 To use any of these rights, write to support@pumpkit.io from the email address of your account. The Operator answers within one month and may ask you to confirm your identity first.
 
@@ -204,9 +203,9 @@ You can object at any time. Write to support@pumpkit.io with your X handle. The 
 
 ## Cookies and browser storage {#cookies}
 
-Pumpkit stores a few things in your browser. Some are strictly necessary for Pumpkit to work and need no consent. The others serve analytics and are set only after you give Analytics consent.
+Pumpkit stores a few things in your browser, all strictly necessary for Pumpkit to work, so they need no consent.
 
-The [site statistics](#data-site-statistics) store nothing in your browser, so they appear in neither table below.
+[Analytics](#data-analytics) and the [site statistics](#data-site-statistics) store nothing in your browser, so they do not appear in the table below.
 
 ### Strictly necessary {#cookies-necessary}
 
@@ -215,27 +214,13 @@ The [site statistics](#data-site-statistics) store nothing in your browser, so t
 | `__Host-refresh_token`        | Cookie          | Keeps you signed in to your Session                                                 | 30 days                                                                |
 | `__Host-x_sign_in_browser`    | Cookie          | Binds an X sign-in attempt to the browser that started it                           | 10 minutes                                                             |
 | `pumpkit:session`             | Local storage   | Holds the access token of your current Session                                      | Until you sign out or the Session ends                                 |
-| `pumpkit:analytics-consent`   | Local storage   | Remembers whether you gave Analytics consent                                        | Until you clear it                                                     |
 | `pumpkit:return-to`           | Local storage   | Remembers the app connection you were signing in to approve, so you land back on it | Until successful sign-in consumes it; ignored after 30 minutes         |
 | `pumpkit:x-connection-return` | Local storage   | Remembers the post you left to reconnect X, so you land back on it                  | Until you come back from X or connect X again; unused after 30 minutes |
 | `pumpkit:coupon-redemption`   | Session storage | Retains an accepted Coupon request so you can recover an interrupted redemption     | Until recovery clears it or you close the tab                          |
 | `pumpkit:paid-signup`         | Session storage | Retains an accepted future paid signup so you can recover or cancel it              | Until recovery clears it or you close the tab                          |
 | `pumpkit:plan-change`         | Session storage | Retains an accepted billing frequency change so you can check its outcome           | Until recovery clears it or you close the tab                          |
 
-### Analytics, only with Analytics consent {#cookies-analytics}
-
-| Name                            | Kind                     | Purpose                                                        | Lifetime                             |
-| ------------------------------- | ------------------------ | -------------------------------------------------------------- | ------------------------------------ |
-| `ph_<project key>_posthog`      | Cookie and local storage | Lets PostHog recognise your browser across visits              | 1 year                               |
-| `__ph_opt_in_out_<project key>` | Local storage            | Records that PostHog may capture in this browser               | Until you withdraw Analytics consent |
-| PostHog session entries         | Session storage          | Tie a session recording together                               | Until you close the tab              |
-| `pumpkit:posthog-identified`    | Session storage          | Records that this tab already linked analytics to your account | Until you close the tab              |
-
-Until you give Analytics consent, Pumpkit does not load PostHog at all: it sends nothing to PostHog and stores nothing for it. If you refuse, Pumpkit works the same.
-
-Analytics traffic goes from your browser to pumpkit.io/ph-relay, a relay on Pumpkit's own server that forwards it to PostHog's servers in the European Union. Because the requests go to pumpkit.io, browser extensions that block analytics domains do not block them. Your browser sends them only after you give Analytics consent.
-
-You can change your choice at any time with Cookie settings at the bottom of every page. When you withdraw Analytics consent, Pumpkit stops sending data to PostHog and deletes what PostHog stored in your browser.
+Analytics traffic goes from your browser to pumpkit.io/ph-relay, a relay on Pumpkit's own server that forwards it to PostHog's servers in the European Union. Because the requests go to pumpkit.io, browser extensions that block analytics domains do not block them.
 
 When you subscribe, you complete payment on Stripe Checkout, a page run by Stripe. Stripe's own privacy policy covers the cookies it sets there.
 
