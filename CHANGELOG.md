@@ -10,6 +10,9 @@ Before 1.0, upgrades may need manual steps. Read the section for every version b
 - Self-hosters running PostHog can set up a "Signup funnel" insight and dashboard, from the landing page to the first payment, with one script, `scripts/posthog_signup_funnel.py` (see `docs/self-hosting.md`).
 - Pumpkit no longer shows an analytics banner or a Cookie settings link. On Instances with PostHog, analytics store nothing in your browser (no cookies, local storage or session storage), identify you by your user ID alone, and never record your session. Visitors who accepted the old banner have what analytics stored in their browser removed on their next visit. **Upgrade notes:** if you run PostHog, update your Privacy Policy: analytics no longer rest on consent but on legitimate interest (art. 6(1)(f) GDPR, ADR 0034).
 - On Instances with PostHog, signing in with X joins what you did before signing in to your account in analytics, and a new account sends a `signed_up` event, so the signup funnel follows one person from the landing page to their first payment.
+
+## [0.16.2] - 2026-11-28
+
 - Links to Pumpkit now show the landing page's title and description in their preview, saying Pumpkit writes and schedules your X posts and that your AI agents can run it through the MCP.
 
 ## [0.16.1] - 2026-11-27
