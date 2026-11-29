@@ -6,6 +6,8 @@ Before 1.0, upgrades may need manual steps. Read the section for every version b
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-11-28
+
 - Links to Pumpkit now show the landing page's title and description in their preview, saying Pumpkit writes and schedules your X posts and that your AI agents can run it through the MCP.
 
 ## [0.16.1] - 2026-11-27
