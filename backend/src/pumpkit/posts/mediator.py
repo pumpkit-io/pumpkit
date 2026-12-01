@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import pumpkit.auth.service.users as users_service
 from pumpkit.auth.models import User
 from pumpkit.billing.allowance import AllowanceUsedUp
+from pumpkit.core.analytics import posthog_client
 from pumpkit.core.background import TaskRegistry
 from pumpkit.core.errors import (
     AppError,
@@ -368,6 +369,11 @@ async def _record_first_version(
         )
         await charge_generation(db, user_id=write.user_id, version=version, now=now)
         await db.commit()
+    posthog_client.capture(
+        "post_written",
+        distinct_id=write.user_id,
+        properties={"format": written.format, "part_count": len(written.parts)},
+    )
 
 
 async def _record_failed_first_version(

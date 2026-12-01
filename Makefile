@@ -16,6 +16,8 @@ check: check-backend check-frontend check-e2e
 check-backend:
 	cd backend && uv run ruff check .
 	cd backend && uv run ruff format --check .
+	cd backend && uv run ruff check --config pyproject.toml ../scripts/posthog_signup_funnel.py
+	cd backend && uv run ruff format --check --config pyproject.toml ../scripts/posthog_signup_funnel.py
 	cd backend && uv run --extra dev pyright
 	cd backend && uv run --extra dev lint-imports
 
@@ -40,6 +42,7 @@ test-frontend:
 
 fmt:
 	cd backend && uv run ruff format .
+	cd backend && uv run ruff format --config pyproject.toml ../scripts/posthog_signup_funnel.py
 	cd frontend && npm run format
 	cd e2e && npm run format
 

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '../fixtures';
 import { runSeedScript } from '../backend';
 
 // A User of its own per test, so each one starts at the Paywall.
@@ -13,7 +13,6 @@ async function signInAsNewUser(page: Page): Promise<string> {
       'pumpkit:session',
       JSON.stringify({ accessToken: t, expiresAt: '2099-01-01T00:00:00.000Z' }),
     );
-    localStorage.setItem('pumpkit:analytics-consent', JSON.stringify('denied'));
   }, token);
   return token;
 }

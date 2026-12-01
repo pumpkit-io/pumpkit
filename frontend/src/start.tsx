@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { InstanceProvider } from './features/instance/InstanceProvider';
-import { registerSuperProperties, startAnalytics } from './lib/analyticsConsent';
+import { registerSuperProperties, startAnalytics } from './lib/analyticsClient';
 import type { Instance } from './lib/instance';
 import { installRefreshOnUnauthorized } from './lib/session';
 

@@ -6,9 +6,9 @@ vi.mock('posthog-js', () => ({
 
 import posthog from 'posthog-js';
 import { EVENTS, track } from './analytics';
-import { registerSuperProperties } from './analyticsConsent';
+import { registerSuperProperties } from './analyticsClient';
 
-describe('analytics without Analytics consent', () => {
+describe('analytics before PostHog starts', () => {
   it('does not call PostHog', () => {
     track('login_google_clicked');
     registerSuperProperties({ theme: 'light' });
