@@ -1,11 +1,9 @@
 """Scheduled posts that go to a Community instead of the User's profile, through the HTTP API."""
 
-from unittest.mock import MagicMock
-
 import pytest
 from httpx import AsyncClient
 
-import pumpkit.scheduling.publish as publish_module
+from pumpkit.core.analytics import Capture
 from pumpkit.core.config import settings
 from pumpkit.x_connection.x_publisher import XPostRejectedError
 from tests.scheduling.reading import as_read, scheduled_posts
@@ -85,10 +83,8 @@ async def test_text_that_is_not_a_community_is_refused(
 
 
 async def test_a_community_post_x_refuses_for_a_non_member_fails_with_a_membership_hint(
-    client, subscribed, fake_x_publisher, clock, monkeypatch, connect_x, post_with
+    client, subscribed, fake_x_publisher, clock, fake_posthog, connect_x, post_with
 ):
-    captured = MagicMock()
-    monkeypatch.setattr(publish_module, "posthog_client", captured)
     await connect_x()
     fake_x_publisher.fail_publish = NOT_A_MEMBER
 
@@ -100,16 +96,18 @@ async def test_a_community_post_x_refuses_for_a_non_member_fails_with_a_membersh
         "X refused the post: You do not have permission to create this Tweet. Check that your "
         "X account is a member of this community and allowed to post in it."
     )
-    captured.capture.assert_called_once_with(
-        "scheduled_post_failed",
-        distinct_id=subscribed.user_id,
-        properties={
-            "reason": "refused_by_x",
-            "format": "post",
-            "part_count": 1,
-            "has_media": False,
-        },
-    )
+    assert fake_posthog.events("scheduled_post_failed") == [
+        Capture(
+            "scheduled_post_failed",
+            distinct_id=subscribed.user_id,
+            properties={
+                "reason": "refused_by_x",
+                "format": "post",
+                "part_count": 1,
+                "has_media": False,
+            },
+        )
+    ]
 
 
 @pytest.mark.parametrize(
@@ -155,10 +153,8 @@ async def test_community_posts_count_towards_the_monthly_cap(
 
 
 async def test_a_community_post_is_tracked_with_where_it_went(
-    client, subscribed, fake_x_publisher, clock, monkeypatch, connect_x, post_with
+    client, subscribed, fake_x_publisher, clock, fake_posthog, connect_x, post_with
 ):
-    captured = MagicMock()
-    monkeypatch.setattr(publish_module, "posthog_client", captured)
     await connect_x()
     community = COMMUNITY_ID
 
@@ -166,7 +162,7 @@ async def test_a_community_post_is_tracked_with_where_it_went(
     await _post_now(client, post_with, "Kept to the Community", community=community)
     await _post_now(client, post_with, "On the profile")
 
-    assert [call.kwargs["properties"] for call in captured.capture.call_args_list] == [
+    assert [capture.properties for capture in fake_posthog.events("scheduled_post_published")] == [
         {
             "source": "final",
             "destination": "community",

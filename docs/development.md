@@ -21,6 +21,8 @@ backend/src/pumpkit/
   main.py          the FastAPI app: mounts every active area's router and the MCP endpoint, and registers the error handlers
   mcp_server.py    the MCP server: every active area's tools behind OAuth access tokens (ADR 0020), the access gate and per-User limits
   models.py        imports every area's models, so Alembic and the tests see the whole schema
+  account_deletion.py         deleting an account, which reaches across every area: the User's own deletion and the Operator's command
+  account_deletion_router.py  DELETE /users/me, a User deleting their own account from Settings (ADR 0031)
   core/            plumbing every area shares: config, logging, db/ (base, session, URLs), errors, security, rate limiting, analytics, time, ids, MCP tools, the LLM port and OpenAI-compatible client, the classifier port (Jev), the photo-fetching port
   auth/            Users, Sessions and refresh tokens; retained inactive Google/Magic link implementations and mail templates/
   billing/         Plans and Subscriptions; the billing gateway (Stripe) and the Stripe webhook
@@ -36,7 +38,7 @@ backend/src/pumpkit/
   scheduling/      Scheduled posts: rules, publish steps, publishing, and the publisher process
 backend/tests/     pytest suite, mirroring the package tree; fixtures in conftest.py
 frontend/src/
-  features/        self-contained feature modules (account, analyticsConsent, billing, connectedApps, inspirationAuthors (inactive), instance, legal, onboarding, positioning, posts, scheduledPosts, sidebar, theme, topbar, xConnection)
+  features/        self-contained feature modules (account, billing, connectedApps, inspirationAuthors (inactive), instance, legal, onboarding, positioning, posts, scheduledPosts, sidebar, theme, topbar, xConnection)
   components/      shared UI: auth, blocks, brand, ui primitives, the Settings card
   services/        API clients (apiService handles tokens and refresh)
   lib/             analytics, storage, app constants and helpers
@@ -53,7 +55,7 @@ Every area is built from the same modules: `router.py` (HTTP only: dependencies,
 The signed-in web app is one route table, `pages/signedInRoutes.tsx`. `OnboardingProvider` (`features/onboarding/`) reads `GET /api/v1/onboarding` on every sign-in and page load, and each layout sits behind an `OnboardingGate` that sends the User to the page their `next_step` is on (ADR 0018): `/subscribe` for `paywall`, `/onboarding` for an Onboarding step, else the app. `/` routes the same way, after greeting a return from checkout. The step is never in the URL.
 
 - `/subscribe` (`pages/Paywall.tsx`): the Paywall, inside `pages/OnboardingLayout.tsx` (`pages/FocusedLayout.tsx` with no sidebar: the wordmark, the account menu and the legal links, plus the step indicator). It offers the Plans through `features/billing/PlanPicker.tsx`, with the Terms boxes.
-- `/onboarding` (`pages/Onboarding.tsx`): Persona setup only, after the Paywall where Plans are sold. `features/onboarding/PersonaStep.tsx` uses the Persona page's `PositioningPanel` (`features/positioning/`) as the page: it requests a draft from `POST /api/v1/positioning/draft` once the Positioning loads empty, and Continue saves the text with `PUT /api/v1/positioning`, then calls `POST /api/v1/onboarding/finish`; the gate then sends the finished User to New post. The step is done once a Positioning exists (ADR 0024), and the stored completion fact survives lost publishing authorization. No separate X connection step or success interstitial remains (ADR 0023).
+- `/onboarding` (`pages/Onboarding.tsx`): Persona setup only, after the Paywall where Plans are sold. `features/onboarding/PersonaStep.tsx` uses the Persona page's `PositioningPanel` (`features/positioning/`) as the page: a User with no Positioning gets the Positioning draft the server keeps (ADR 0030), which `GET /api/v1/positioning` returns. The X sign-in callback page (`pages/XSignInCallback.tsx`) starts it first, with `POST /api/v1/positioning/draft/start`, so it is usually ready by the step; the step starts one itself when there is none or it failed, reads it every 2 seconds while it runs and fills the text when it is ready, or opens empty with the reason when it failed, and Continue saves the text with `PUT /api/v1/positioning`, then calls `POST /api/v1/onboarding/finish`; the gate then sends the finished User to New post. The step is done once a Positioning exists (ADR 0024), and the stored completion fact survives lost publishing authorization. No separate X connection step or success interstitial remains (ADR 0023).
 - `/oauth/consent` (`pages/OAuthConsent.tsx`): where an app's authorize link lands (ADR 0020). It sits in `FocusedLayout` behind no gate, so a User mid-Onboarding or without a Subscription still reaches it. It reads `?error=` (an app or return address authorize couldn't trust) or `?request=`, loads the request from `GET /api/v1/oauth/authorizations/{id}`, and sends the browser to the `redirect_url` that approve or deny answers. A 403 on Allow shows `features/billing/SubscribePrompt.tsx`. `infra/web/Caddyfile` forbids framing it. A signed-out User is sent to sign in and back: `ProtectedRoute` saves the path with `lib/returnTo.ts` (only the paths it allowlists), and `useSignInCallback` returns to it within 30 minutes, which works through X sign-in and retries in the same browser without renewing the original return deadline.
 
 Every other page renders inside `pages/AppLayout.tsx` (the providers, the sidebar and the Reconnect X banner):
@@ -62,8 +64,8 @@ Every other page renders inside `pages/AppLayout.tsx` (the providers, the sideba
 - `/briefs/:id` (`pages/BriefPage.tsx`): the Posts written from one Brief, in posting order, and the Ideas not written, read and written by `features/briefs/useBrief.ts`. New post's "Recent briefs" opens it.
 - `/posts/scheduled`, `/posts/drafts`, `/posts/published` and `/posts/failed` (`pages/Posts.tsx`): one tab per status, built from `features/posts/list/`. `/posts` opens the Scheduled tab.
 - `/posts/:id` (`pages/PostPage.tsx`): on a Post from a Brief with several Posts, "Posts from your brief" with previous and next (`features/posts/BriefNav.tsx`), then the Text card (`features/posts/TextCard.tsx`) and, pinned below it, one dock per status from `features/posts/panels/`; the "Post to…" dialog is `features/posts/postTo/` and the inline edit of a Scheduled post is `features/posts/edit/`.
-- `/persona` (`pages/Persona.tsx`): the Positioning panel (`features/positioning/`), a textarea saved through `GET` and `PUT /api/v1/positioning` and filled, unsaved, by `POST /api/v1/positioning/draft`. It is the whole page: the Inspiration authors panel in `features/inspirationAuthors/` renders nowhere (ADR 0024). Planning a Brief reads the Positioning (see [Write a Post](#write-a-post)).
-- `/settings` (`pages/Settings.tsx`): one card each from `features/billing/` (Plan), `features/account/` (Profile) and `features/connectedApps/` (Connect AI apps). `features/xConnection/` supplies the shared connection provider and recovery banner, not a separate account card.
+- `/persona` (`pages/Persona.tsx`): the Positioning panel (`features/positioning/`), a textarea saved through `GET` and `PUT /api/v1/positioning` and filled, unsaved, by a Positioning draft the server keeps, which the page shows but never starts. It is the whole page: the Inspiration authors panel in `features/inspirationAuthors/` renders nowhere (ADR 0024). Planning a Brief reads the Positioning (see [Write a Post](#write-a-post)).
+- `/settings` (`pages/Settings.tsx`): one card each from `features/billing/` (Plan), `features/account/` (Profile) and `features/connectedApps/` (Connect AI apps), then the "Delete account" section, `features/account/DeleteAccountSection.tsx`, which calls `DELETE /api/v1/users/me`. `features/xConnection/` supplies the shared connection provider and recovery banner, not a separate account card.
 
 `features/scheduledPosts/` keeps what those pages share about Scheduled posts: Destinations and Communities, the X length counter, live Parts and local time.
 
@@ -94,6 +96,56 @@ Ordinary area routes take `current_user: User = Depends(require_subscribed_user)
 An Instance without the Stripe billing group sells no Plans (ADR 0011): `billing/service.sells_plans()` is false, `require_subscribed_user` and the publisher's check let every User through (`billing/service.has_access`), and the billing routes and the webhook answer 404. The frontend reads `sells_plans` from `useInstance()`: `GET /onboarding` never answers `paywall`, and Settings' Plan card, the `/billing` routes and the landing page's pricing are left out. Tests switch billing off with the `sells_no_plans` fixture, or by rendering with an Instance whose `sells_plans` is false.
 
 `billing/mediator.handle_webhook` owns the webhook transaction: it records the event for deduplication, locks the customer's User row, syncs the customer's Subscriptions (`billing/service.sync_customer`) or Top-ups (`billing/service.sync_top_ups`) from Stripe, depending on the event, and commits once. The lock is held across the Stripe call, so webhooks for one customer run one after another. Webhook handlers use the session they are given, never commit, and raise to roll back the whole event so Stripe retries it; a webhook for an unknown customer is logged and skipped.
+
+
+`BILLING_PURCHASES_PAUSED=true` temporarily stops normal Subscription, Top-up and arranged-paid-signup Checkout creation.
+Keep the Stripe credentials and `BILLING_PLAN_KEYS` configured: removing billing grants
+unrestricted access. The authenticated `/billing/me` response exposes `purchases_available`
+separately from ordinary eligibility (`may_subscribe`). A paused checkout returns HTTP 503
+with code `BILLING_PURCHASES_PAUSED` before contacting the provider. The Paywall, Top-up dialog and arranged-signup controls keep the
+offer and acceptance fields visible, disable purchasing and preserve entered acceptance
+when a stale page receives that response. They never retry a purchase automatically.
+Reads, webhooks, cancellation, payment recovery, existing access and previously authorized
+Subscription payments, including Subscribe now, continue under their existing rules.
+
+Accepted signup operations remain recoverable: reads find existing Checkouts and confirmed
+Subscriptions, and cancellation and expiry continue. Recovery waits before creating a missing
+Checkout while paused; it preserves the original offer and payment date.
+
+All three purchase paths enforce the pause, but this flag alone does not drain calls already
+dispatched to Stripe or invalidate existing Checkout links. Production seller activation and
+general purchase reopening still require the controlled verification purchase, Checkout drain
+and final provider verification in #499 (see ADR 0033).
+The flag defaults to `false`; restart the configured app processes after changing it.
+
+`BILLING_VERIFICATION_USER_ID` optionally selects one existing X-linked User by their exact
+immutable Pumpkit User ID while purchases are paused. Their authenticated
+`GET /api/v1/users/me` response supplies that ID. This permits only that User's normal
+purchase journey; eligibility, current Terms, Trial and Free access rules still apply. Email,
+handle and administrator status never confer the exception. Deletion and recreation do not
+transfer it to the new account. Clear this setting before unpausing, then restart every
+Checkout-creating process. The default is no exception.
+
+
+Run `python -m pumpkit.billing.runtime_config` inside each affected installed process
+environment to read the billing runtime contract as redacted JSON. Schema 1 reports
+`purchase_pause.contract_version=3`, `durable_checkout_dispatch=1`, `checkout_drain=1`,
+its three `supported_paths` and effective `paused`
+state, plus `billing_configured`, `top_up_configured` and `managed_payments` booleans.
+A missing optional Top-up offer reports `top_up_configured=false`; missing billing or invalid
+configuration exits nonzero. The root `verification_user` object reports `selected`, `valid`
+and `fingerprint`. No selection is exactly `false`, `true`, `null`. A configured selection
+reads the database to validate the existing X-linked, unsuspended User; an invalid target or
+unavailable database exits nonzero without revealing the identity. The fingerprint is the
+lowercase SHA-256 hex digest of UTF-8 `pumpkit:billing-verification-user:v1:` followed by the
+exact User ID, so protected ops commands can compare selections across processes. Public
+billing responses expose only the caller's purchase availability. Contract 1 had no
+verification exception; consumers must validate the full versioned contract rather than
+assuming `paused=true` means nobody may purchase. This command makes no database or provider writes. Readback
+is configuration evidence, not proof of a completed Checkout drain; the ops procedure must
+also verify process recreation and every Checkout-creating service, including signup recovery.
+The [owned Checkout drain](checkout-drain.md) documents durable dispatch tracking, reviewed
+legacy evidence, current-state reconciliation and the source-to-target fence receipt lifecycle.
 
 ### Write a Post
 
@@ -180,7 +232,7 @@ AI apps reach Pumpkit through the MCP endpoint at `POST /api/v1/mcp` (ADR 0012),
 
 It then records the app's last use at most once a minute. A web Session's access token never authenticates. Anything else gets a 401 whose `WWW-Authenticate` names the protected resource metadata MCP clients start sign-in from, with `error="invalid_token"` when a credential was refused. `build_server` gives every tool the OAuth security scheme in `_meta.securitySchemes`, which ChatGPT reads to know a tool needs sign-in.
 
-It registers every module's `TOOLS` and wraps each tool: it counts the call against the User's limit for that tool, checks access with `billing/service.has_access` only when `requires_subscription` is true (a tool error with the subscribe link otherwise; same-account recovery remains exempt), opens the call's session, and turns what the tool raises into a tool error. An `AppError` or a request schema's `ValidationError` keeps the web route's `detail` word for word, then the fix page's `url` when there is one, and `retry_at` when there is one; a reported error goes to PostHog with an `error_id`, as the global handler sends it. So a tool raises the mediator's refusals and never catches them. Tool calls send no product events (ADR 0012).
+It registers every module's `TOOLS` and wraps each tool: it counts the call against the User's limit for that tool, checks access with `billing/service.has_access` only when `requires_subscription` is true (a tool error with the subscribe link otherwise; same-account recovery remains exempt), opens the call's session, and turns what the tool raises into a tool error. An `AppError` or a request schema's `ValidationError` keeps the web route's `detail` word for word, then the fix page's `url` when there is one, and `retry_at` when there is one; a reported error goes to PostHog with an `error_id`, as the global handler sends it. So a tool raises the mediator's refusals and never catches them. A tool sends the product events its mediator captures, as the web route does (ADR 0034).
 
 import-linter lets only `pumpkit.mcp_server` import a tools module, and keeps a tools module from importing its router or the router from importing it.
 
@@ -225,21 +277,28 @@ Profile fields are saved through `PATCH /users/me` in `backend/src/pumpkit/auth/
 
 ### Track an event
 
-Add it to `EVENTS` in `frontend/src/lib/analytics.ts`, then call `track('my_event', {...})`.
+Analytics need no consent (ADR 0034): the browser keeps PostHog in memory and stores nothing, so an event needs no banner or opt-in. Every event, frontend or backend, is listed in `EVENTS` in `frontend/src/lib/analytics.ts`.
+
+- **In the browser**, for what only the page sees (a click, a view, a dialog): add it to `EVENTS`, then call `track('my_event', {...})`.
+- **In the backend**, for a step whose truth only the server sees or that an AI app reaches without the web app: call `posthog_client.capture(event, distinct_id=user_id, properties)` from `core/analytics.py`, keyed by User ID, with facts about the step and never the User's text. Capture after the commit that records the change, never inside a flush-only step, so a rolled-back change sends nothing. Where the step can't see the commit, hold the event on the session until it commits: `billing/service.sync_customer` finds `trial_started` and `subscription_paid` and passes them to `billing/subscription_events.send_after_commit`, which holds them on the session and sends them once its outermost transaction commits, by whichever caller commits it, and drops them on a rollback; a savepoint committing or rolling back changes neither. So a Stripe webhook handler still never commits, and neither it nor `billing/mediator.handle_webhook` captures those two again. `top_up_added` is the exception: `billing/service.sync_top_ups` returns the Top-ups it added, and `handle_webhook` captures after its own commit. Where a commit happens inside a shared step and the capture must come before what follows it, pass a callback: `scheduling/publishing.publish_scheduled_post` runs its `on_committed` once Post now's claim commits, before X is called, and the scheduling mediator captures `scheduled_post_created` there. Where a route and an MCP tool share a mediator, capture there, so either one sends the event once. Add it to `EVENTS` under the backend-tracked entries, and don't track it from the frontend too.
+
+The backend sends `signed_up` (X sign-in created the User), `positioning_saved`, `post_written` (a Post's first Version, from the background write), `scheduled_post_created` (scheduling or Post now), `scheduled_post_published`, `scheduled_post_failed`, `trial_started`, `subscription_paid` (a Subscription's first payment, after a Trial or directly; a Coupon deferral ending sends none) and `top_up_added`. When X sign-in completes, `posthog_client.merge(anonymous_id, user_id)` joins the anonymous ID the browser sent at its start to the User. Every backend event carries `env`, the backend's `ENV`, and the browser registers the same value.
+
+Tests take the `fake_posthog` fixture (`backend/tests/conftest.py`), which records every capture and merge, and assert with `fake_posthog.events("my_event")`. `posthog_client.capture` and `merge` log and swallow any SDK error, so a caller never guards them. To show that a disabled PostHog gets nothing, take `posthog_sdk_calls` instead, which keeps the real client and records any call that reaches the SDK.
 
 ### Changing the Terms or the Privacy Policy
 
 Each document is a Markdown file per language in `frontend/src/features/legal/documents/` (`terms.en.md`, `terms.it.md`, `privacy.en.md`, `privacy.it.md`), listed with its route and "Last updated" date in `frontend/src/features/legal/documents.ts`. Both languages are equally valid, so they must always say the same thing.
 
-1. Edit the English and the Italian file in the same change, keeping the same sections, clause numbers and `{#anchor}` ids. Links point at those anchors, such as the consent banner's link to `/privacy#cookies`.
+1. Edit the English and the Italian file in the same change, keeping the same sections, clause numbers and `{#anchor}` ids. Links point at those anchors, such as the Terms' link to `/privacy#retention`.
 2. Set `TERMS_LAST_UPDATED` or `PRIVACY_LAST_UPDATED` in `documents.ts` to the day of the change. Both language versions read it, so the two pages show the same date. For the Terms, set `TERMS_VERSION` in `backend/src/pumpkit/billing/terms.py` to the same date in the same change: checkout refuses any other version with a 409, so users accept the new Terms before their next checkout (ADR 0010). Coupon confirmation follows the same current-version rule with its own cardless acceptance evidence (ADR 0022); see [the coupon acceptance contract](coupons.md#acceptance-contract). If a clause the Paywall's checkboxes cite moves or is renamed, update `ONEROUS_CLAUSES` and the withdrawal link in `frontend/src/features/billing/TermsAcceptanceFields.tsx`.
-3. For a material change, email every User at least 30 days before it applies, as clause 19 of the Terms and the last section of the Privacy Policy promise.
+3. The Terms and the Privacy Policy promise no advance notice of changes: clause 19 and the last section of the Privacy Policy say a changed version applies from the date the Operator states with it. Check whether the law requires notice for the change you are making, and send it if so.
 
-When you add a cookie or a browser storage key (a `storage.ts` key, a cookie the backend sets, or one a new third-party script sets), add a row for it to the cookie tables in both Privacy Policy files, under strictly necessary or Analytics consent, and follow the steps above.
+When you add a cookie or a browser storage key (a `storage.ts` key, a cookie the backend sets, or one a new third-party script sets), add a row for it to the strictly necessary table in both Privacy Policy files and follow the steps above. Analytics store nothing in the browser (ADR 0034); a key or cookie that isn't strictly necessary would need consent, which Pumpkit no longer asks for.
 
 ### Branding
 
-To rebrand, change `APP_NAME`, the meta tags and JSON-LD graph in `frontend/index.html`, `frontend/src/assets/brand/*` (`mascot.svg`, the static pixel mascot, `mascot-hop-wave.gif`, the animated mascot beside the sign-in page, and `wordmark-{light,dark}.svg`, the README wordmark as outlines, shown only while `APP_NAME` is Pumpkit; any other name is set in Inter), `frontend/public/*.png` and `favicon.ico` (renders of `mascot.svg`, padded square with `magick -gravity center -extent`: `favicon.png` from `rsvg-convert -w 60` on a transparent 64px square, `favicon.ico` from 16, 32 and 48px renders joined by `magick`, `apple-touch-icon.png` from `rsvg-convert -w 132` on an Ivory 180px square, since iOS needs an opaque icon. AI apps such as Claude show `favicon.ico` beside Pumpkit), `backend/src/pumpkit/auth/templates/emails/assets/*.png` (PNG renders of the brand SVGs for the Magic link email, which mail clients need: `rsvg-convert -h 100 mascot.svg`, `-h 66` for each wordmark), and the design tokens in `frontend/src/index.css`. The website always uses dark mode: `index.html` applies it before the app loads, and `features/theme/ThemeProvider.tsx` ignores saved and system theme preferences. Settings has no theme selector. The tokens retain `:root` (light) and `.dark` definitions, with the same names in both. Landing and login actions use the shared `--public-action` (`#F3EEE6`), `--public-action-hover` (`#E8825E`, the fill under the pointer), `--public-action-foreground` (`#191917`), `--public-action-focus` (`#E8825E`) and `--public-action-edge` (the button's highlight, outline and glow) tokens scoped to those pages. Colours are HSL triples: surfaces (`background`, then `card`, the raised surface of a card, `popover` and `muted`), the pumpkin `primary`, and the status colours `destructive`, `success` (olive) and `warning`; they derive from the brand palette (Pumpkin `#D96B45`, Charcoal `#20201E`, Ivory `#F7F5EF`, Olive `#66734E`). `background` is the canvas the sidebar sits on and `card` the raised panel each page sits on, which Tailwind exposes as `text-destructive` and the like. `--hover` (the wash under a hovered control) and `--trace` (the Pumpkin trace an undo, redo, restore or rewrite leaves on the words it changed) are `rgba` colours read with `var()`, `--raised-neutral` and `--raised-neutral-hover` (retained neutral control fills, at rest and on hover) are hex colours, `--primary-gradient` (the primary button) and `--primary-gradient-soft` are CSS gradients, and `--shadow-raised` and `--shadow-panel` are the `shadow-raised` and `shadow-panel` utilities. Character counters on the Post's page use Inter's tabular figures; the others use the mono font, `fontFamily.mono` in `tailwind.config.ts`. `src/theme.test.ts` fails when the two modes define different names or a text pairing drops below 4.5:1.
+To rebrand, change `APP_NAME`, the meta tags and JSON-LD graph in `frontend/index.html`, `frontend/src/assets/brand/*` (`mascot.svg`, the static pixel mascot, `mascot-hop-wave.gif`, the animated mascot beside the sign-in page, and `wordmark-{light,dark}.svg`, the README wordmark as outlines, shown only while `APP_NAME` is Pumpkit; any other name is set in Inter), `frontend/public/og-image.png` (1200x630 on `#131311`: `mascot.svg` at `rsvg-convert -w 308 -h 280` over `wordmark-dark.svg` at `-w 520`, joined with `magick -gravity north -composite`), `frontend/public/*.png` and `favicon.ico` (renders of `mascot.svg`, padded square with `magick -gravity center -extent`: `favicon.png` from `rsvg-convert -w 60` on a transparent 64px square, `favicon.ico` from 16, 32 and 48px renders joined by `magick`, `apple-touch-icon.png` from `rsvg-convert -w 132` on an Ivory 180px square, since iOS needs an opaque icon. AI apps such as Claude show `favicon.ico` beside Pumpkit), `backend/src/pumpkit/auth/templates/emails/assets/*.png` (PNG renders of the brand SVGs for the Magic link email, which mail clients need: `rsvg-convert -h 100 mascot.svg`, `-h 66` for each wordmark), and the design tokens in `frontend/src/index.css`. The website always uses dark mode: `index.html` applies it before the app loads, and `features/theme/ThemeProvider.tsx` ignores saved and system theme preferences. Settings has no theme selector. The tokens retain `:root` (light) and `.dark` definitions, with the same names in both. Landing and login actions use the shared `--public-action` (`#F3EEE6`), `--public-action-hover` (`#E8825E`, the fill under the pointer), `--public-action-foreground` (`#191917`), `--public-action-focus` (`#E8825E`) and `--public-action-edge` (the button's highlight, outline and glow) tokens scoped to those pages. Colours are HSL triples: surfaces (`background`, then `card`, the raised surface of a card, `popover` and `muted`), the pumpkin `primary`, and the status colours `destructive`, `success` (olive) and `warning`; they derive from the brand palette (Pumpkin `#D96B45`, Charcoal `#20201E`, Ivory `#F7F5EF`, Olive `#66734E`). `background` is the canvas the sidebar sits on and `card` the raised panel each page sits on, which Tailwind exposes as `text-destructive` and the like. `--hover` (the wash under a hovered control) and `--trace` (the Pumpkin trace an undo, redo, restore or rewrite leaves on the words it changed) are `rgba` colours read with `var()`, `--raised-neutral` and `--raised-neutral-hover` (retained neutral control fills, at rest and on hover) are hex colours, `--primary-gradient` (the primary button) and `--primary-gradient-soft` are CSS gradients, and `--shadow-raised` and `--shadow-panel` are the `shadow-raised` and `shadow-panel` utilities. Character counters on the Post's page use Inter's tabular figures; the others use the mono font, `fontFamily.mono` in `tailwind.config.ts`. `src/theme.test.ts` fails when the two modes define different names or a text pairing drops below 4.5:1.
 
 ## Testing
 

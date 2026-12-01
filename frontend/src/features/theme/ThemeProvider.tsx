@@ -1,5 +1,5 @@
 import { createContext, useEffect, type ReactNode } from 'react';
-import { registerSuperProperties } from '@/lib/analyticsConsent';
+import { registerSuperProperties } from '@/lib/analyticsClient';
 
 const DARK_THEME = { resolved: 'dark' } as const;
 

@@ -75,7 +75,7 @@ X, the LLM endpoint and twitterapi.io are required. Each optional provider stays
 | X app            | Yes      | Signs users in and authorizes publishing for that same X account |
 | Stripe           | No       | Sells Plans. Without it, every User can use all of Pumpkit       |
 | Operator details | No       | Company footer, Terms and Privacy Policy pages                   |
-| PostHog          | No       | Product analytics, behind a consent banner                       |
+| PostHog          | No       | Product analytics, with no consent banner                        |
 
 The guide's [Providers](./docs/self-hosting.md#providers) section says where to get each key, links each pricing page and lists the callback URLs to register. [docs/configuration.md](./docs/configuration.md) describes every setting.
 

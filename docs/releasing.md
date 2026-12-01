@@ -28,6 +28,7 @@ Each stop prints a `STOPPED:` line saying what is wrong and a `NEXT:` line sayin
 The stops, and what to do:
 
 - **Merged PRs without an entry:** add each entry under `## [Unreleased]`, saying what changed for Users or Self-hosters, in a PR, or label the PR `no-changelog`. Where a change needs a manual step on upgrade (a new required setting in `.env.example`, a changed compose file, a destructive migration), add an **Upgrade notes:** line saying what to do. An entry with nothing to do by hand says so in its prose and carries none.
+- **gh could not read the latest release, the merged PRs or a PR's files, three times:** GitHub kept answering with an error, often a 504, which the script tries three times, a poll apart. Check [githubstatus.com](https://www.githubstatus.com) and run the command again once GitHub answers.
 - **Nothing to release:** `## [Unreleased]` has no entries. Stop there.
 - **Uncommitted changes in the release worktree:** commit or discard them in `.claude/worktrees/release-vX.Y.Z`, and run the command again.
 - **The release worktree can't fast-forward:** it and the release branch on origin each have commits the other doesn't. Rebase the worktree onto `origin/release/vX.Y.Z`, or drop its own commits with `git reset --hard origin/release/vX.Y.Z` there, and run the command again.

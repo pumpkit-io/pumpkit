@@ -13,6 +13,8 @@ export interface AnalyticsSettings {
   key: string;
   host: string;
   ui_host: string;
+  /** The backend's `ENV`, sent with every browser event as the backend sends it with its own. */
+  env: string;
 }
 
 export interface Instance {

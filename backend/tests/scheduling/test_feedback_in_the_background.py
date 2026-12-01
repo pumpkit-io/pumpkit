@@ -107,7 +107,7 @@ async def test_a_failed_feedback_leaves_the_text_as_it_was_and_charges_nothing(
     assert post["text"]["version_number"] == 1
     assert [version["number"] for version in post["versions"]] == [1]
     assert await _generations_used(client) == 1
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
 
 
 async def test_the_text_changes_again_once_a_feedback_fails(
@@ -392,7 +392,7 @@ async def test_a_feedback_that_fails_while_being_recorded_is_recorded_as_failed(
     assert [version["number"] for version in post["versions"]] == [1]
     assert post["failed_feedback"] == {"feedback": "warmer", "format": "post"}
     assert await _generations_used(client) == 1
-    assert fake_posthog.capture_exception.call_args_list[0].args[0] is broken
+    assert fake_posthog.exceptions[0].exception is broken
 
 
 async def test_a_feedback_reports_its_error_even_when_recording_the_failure_fails(
@@ -408,5 +408,5 @@ async def test_a_feedback_reports_its_error_even_when_recording_the_failure_fail
     await _feedback(client, post_id)
     await background_tasks.wait()
 
-    reported = [call.args[0] for call in fake_posthog.capture_exception.call_args_list]
+    reported = [reported.exception for reported in fake_posthog.exceptions]
     assert down in reported

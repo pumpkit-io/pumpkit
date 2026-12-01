@@ -9,9 +9,9 @@ describe('storage', () => {
   });
 
   it('round-trips JSON values', () => {
-    storage.set('analytics-consent', 'denied');
-    expect(localStorage.getItem('pumpkit:analytics-consent')).toBe('"denied"');
-    expect(storage.get('analytics-consent', null)).toBe('denied');
+    storage.set('theme', 'dark');
+    expect(localStorage.getItem('pumpkit:theme')).toBe('"dark"');
+    expect(storage.get('theme', null)).toBe('dark');
   });
 
   it('falls back on missing or corrupt values', () => {

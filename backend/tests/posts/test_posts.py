@@ -210,7 +210,7 @@ async def test_a_failed_version_stores_the_post_and_a_failed_attempt_and_reports
     response = await client.post(BRIEFS, json={"brief": "ship"})
 
     assert (await written_post(client, response))["writing_state"] == "not_written"
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     [post] = await _stored_posts(db)
     assert post.brief == "ship"
     [attempt] = post.attempts
