@@ -6,6 +6,8 @@ Before 1.0, upgrades may need manual steps. Read the section for every version b
 
 ## [Unreleased]
 
+- Pumpkit's posts no longer ask readers to share, tag or copy links, or to like, repost, follow or reply for a reward, asks X labels as spam and hides from people who don't follow you. A post meant to be shared or bookmarked earns it instead of asking, and one meant to win follows says what comes next instead of "follow". A specific question and a DM keyword stay allowed, and feedback that asks for one of these asks still gets it.
+
 ## [0.17.0] - 2026-11-29
 
 - On Instances with PostHog, the server now records when a new account signs up with X (`signed_up`), a user saves their positioning (`positioning_saved`), a post's first version is written (`post_written`, with its format and part count), a scheduled post is created by scheduling or Post now (`scheduled_post_created`), a trial starts (`trial_started`) and a subscription is paid for the first time (`subscription_paid`); free access by coupon sends neither of the last two. Positioning, posts and scheduled posts now count whether the user works in the web app or through an AI app. The Persona page no longer sends `positioning_saved` from the browser, and "Post to…" no longer sends `scheduled_post_created`. Signing in with X also joins what you did before signing in to your account in analytics, so the signup funnel follows one person from the landing page to their first payment.
