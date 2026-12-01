@@ -1,22 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { userService } from '../services/userService';
-import { POSTHOG_IDENTIFIED_KEY, identifyUser, useAnalyticsConsent } from '../lib/analyticsConsent';
+import { identifyUser } from '../lib/analyticsClient';
 import { session } from '../lib/session';
 
-async function identifyFromBackend(): Promise<boolean> {
+async function identifyFromBackend(): Promise<void> {
   try {
     const profile = await userService.fetchProfile();
-    // The User ID is the distinct_id: stable even if the email changes, and
-    // not itself an email address. The email stays a person property.
-    identifyUser(profile.id, {
-      email: profile.email,
-      first_name: profile.firstName,
-      last_name: profile.lastName,
-    });
-    return true;
+    identifyUser(profile.id);
   } catch {
-    // Best-effort: if /users/me fails, the next login or refresh retries.
-    return false;
+    // Best-effort: if /users/me fails, the next page load retries.
   }
 }
 
@@ -85,17 +77,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(interval);
   }, [status, checkTokenRefresh]);
 
-  // The flag avoids a `$set` on every reload: PostHog re-emits it even for an unchanged distinct_id.
-  // Ending a Session or withdrawing consent clears it; AccountDialog re-identifies after a profile save.
-  const analyticsConsent = useAnalyticsConsent();
+  // PostHog keeps its identity in memory only, so every page load identifies again.
   useEffect(() => {
     if (BYPASS_AUTH) return;
-    if (status !== 'authenticated' || analyticsConsent !== 'granted') return;
-    if (sessionStorage.getItem(POSTHOG_IDENTIFIED_KEY) === '1') return;
-    void identifyFromBackend().then((ok) => {
-      if (ok) sessionStorage.setItem(POSTHOG_IDENTIFIED_KEY, '1');
-    });
-  }, [status, analyticsConsent]);
+    if (status !== 'authenticated') return;
+    void identifyFromBackend();
+  }, [status]);
 
   // Refresh on focus. Cross-tab changes reach us through the subscription.
   useEffect(() => {

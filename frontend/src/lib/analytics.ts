@@ -1,4 +1,4 @@
-import { captureEvent } from './analyticsConsent';
+import { captureEvent } from './analyticsClient';
 
 // track() is typed against these keys, so an event must be declared here to be trackable.
 export const EVENTS = {
@@ -97,6 +97,9 @@ export const EVENTS = {
     description: 'Settings: changed the theme in Appearance. Props: theme (system/light/dark).',
   },
   settings_sign_out_clicked: { description: 'Settings: clicked "Sign out" in the header.' },
+  account_deleted: {
+    description: 'Settings: the User deleted their account, sent before signing out locally.',
+  },
   account_profile_saved: { description: 'Account: saved profile changes. Props: fields_changed.' },
   account_profile_save_failed: {
     description: 'Account: profile save failed. Props: error_message.',
@@ -140,7 +143,6 @@ export const EVENTS = {
   },
 
   // Writing: Persona, New post and the Post page
-  positioning_saved: { description: 'Persona: saved their Positioning.' },
   inspiration_author_added: {
     description: 'Persona: added an Inspiration author and its posts were fetched.',
   },
@@ -237,11 +239,20 @@ export const EVENTS = {
     description:
       'Post to… or the inline edit: looked up a Community pasted by its URL or ID. Props: found (boolean), named (boolean, only when found).',
   },
+
+  // Tracked by the backend, which alone sees the outcome and the AI apps' calls; listed here to keep one catalog.
+  signed_up: { description: 'X sign-in: created a new User. Props: method (always x).' },
+  positioning_saved: {
+    description: 'Persona or the set_positioning tool: saved their Positioning.',
+  },
+  post_written: {
+    description:
+      "Writing in the background: recorded a Post's first Version, from the web app or an AI app. Props: format (post | thread), part_count (number).",
+  },
   scheduled_post_created: {
     description:
-      "Post page: created a Scheduled post from the Post's Text. Props: format (post | thread), part_count (number), source (always final: copied from the Text), post_now (boolean), destination (profile | community), share_with_followers (boolean, only for a Community).",
+      "Post page or the schedule_post and post_now tools: created a Scheduled post from the Post's Text. Props: format (post | thread), part_count (number), source (always final: copied from the Text), post_now (boolean), destination (profile | community), share_with_followers (boolean, only for a Community).",
   },
-  // Tracked by the backend, which alone sees the outcome; listed here to keep one catalog.
   scheduled_post_published: {
     description:
       'Publisher or Post now: X published every Part of a Scheduled post. Props: format (post | thread), part_count (number), source (always final: copied from the Text), destination (profile | community), share_with_followers (boolean, only for a Community), has_media (boolean).',
@@ -249,6 +260,13 @@ export const EVENTS = {
   scheduled_post_failed: {
     description:
       'Publisher or Post now: a Scheduled post Failed. Props: format (post | thread), part_count (number), reason (not_subscribed | x_account_changed | reconnect_needed | x_unavailable | refused_by_x | outcome_unknown | media_missing | media_not_sent), has_media (boolean).',
+  },
+  trial_started: {
+    description: "Billing sync: a Subscription's Trial started. Props: plan_key (string).",
+  },
+  subscription_paid: {
+    description:
+      "Billing sync: a Subscription's first payment went through, after a Trial or directly. Props: plan_key (string), after_trial (boolean).",
   },
 
   // Connecting AI apps: the consent page (/oauth/consent) and Settings
@@ -271,4 +289,12 @@ export type EventName = keyof typeof EVENTS;
 
 export function track<E extends EventName>(event: E, properties?: Record<string, unknown>): void {
   captureEvent(event, properties);
+}
+
+/** For an event right before a PostHog reset or a hard redirect, which can drop a batched one. */
+export function trackBeforeLeaving<E extends EventName>(
+  event: E,
+  properties?: Record<string, unknown>,
+): void {
+  captureEvent(event, properties, { send_instantly: true });
 }

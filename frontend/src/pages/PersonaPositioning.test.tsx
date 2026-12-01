@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/services/userService', () => ({
@@ -26,7 +26,7 @@ vi.mock('@/services/billingService', () => ({
 }));
 vi.mock('@/services/positioningService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/positioningService')>()),
-  positioningService: { get: vi.fn(), save: vi.fn(), draft: vi.fn() },
+  positioningService: { get: vi.fn(), save: vi.fn(), startDraft: vi.fn() },
 }));
 vi.mock('@/services/inspirationAuthorService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/inspirationAuthorService')>()),
@@ -71,10 +71,9 @@ import {
 
 const SAVED =
   "I'm a solo founder. I post about bootstrapping for people starting their first SaaS.";
-const DRAFTED = "I'm a solo founder building a pricing tool. I post about pricing for founders.";
 /** What a User who saved no Positioning and has drafts left reads. */
-const NONE = { text: null, canDraft: true };
-const DRAFT_AGAIN = 'Draft again from my X profile';
+const NONE = { text: null, draft: null };
+const ADVICE = 'Pumpkit plans every post around this. Two or three sentences are enough.';
 
 /** The 422 FastAPI answers when `PositioningSaveRequest` refuses the text: `detail` is a list. */
 function textRefused() {
@@ -109,28 +108,41 @@ describe('Persona: the Positioning panel', () => {
   beforeEach(() => {
     vi.mocked(billingService.fetchBillingMe).mockReset().mockResolvedValue(SUBSCRIBED);
     vi.mocked(positioningService.get).mockReset().mockResolvedValue(NONE);
-    vi.mocked(positioningService.draft).mockReset();
+    vi.mocked(positioningService.startDraft).mockReset().mockResolvedValue(undefined);
     vi.mocked(positioningService.save).mockReset();
     vi.mocked(inspirationAuthorService.list).mockClear();
     vi.mocked(track).mockClear();
   });
 
   it("shows the User's saved Positioning in the textarea, and no Inspiration authors", async () => {
-    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, canDraft: true });
+    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, draft: null });
     renderSignedIn('/persona');
 
     await waitFor(async () => expect(await field()).toHaveValue(SAVED));
-    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Who you are on X']);
+    const headings = screen.getAllByRole('heading', { level: 2 });
+    expect(headings).toEqual([screen.getByRole('heading', { name: 'Who you are on X' })]);
     expect(screen.queryByRole('combobox', { name: 'Find an author' })).not.toBeInTheDocument();
     expect(inspirationAuthorService.list).not.toHaveBeenCalled();
   });
 
-  it('names the five things a Positioning covers under the textarea', async () => {
+  it('heads the panel "Who you are on" with the X logo, and gives one line of advice', async () => {
     renderSignedIn('/persona');
 
-    expect(await field()).toHaveAccessibleDescription(
-      'Cover: who you are · what you post about · who you write for · what you post for · what you can point to',
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Who you are on X' });
+    expect(within(heading).getByRole('img', { name: 'X' })).toBeInTheDocument();
+    expect(heading).not.toHaveTextContent('X');
+    expect(await field()).toHaveAccessibleDescription(ADVICE);
+    expect((await panel()).queryByText(/^Cover:/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the placeholder that names what a Positioning says', async () => {
+    renderSignedIn('/persona');
+
+    const textarea = await field();
+    await waitFor(() => expect(textarea).toBeEnabled());
+    expect(textarea).toHaveAttribute(
+      'placeholder',
+      'I’m … I post about … I write for … I post to …',
     );
   });
 
@@ -143,20 +155,21 @@ describe('Persona: the Positioning panel', () => {
     expect((await panel()).getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
-  it('disables the textarea and Save while the Positioning loads', async () => {
+  it('shows "Reading your X profile…" over the disabled textarea, with Save disabled, while the Positioning loads', async () => {
     vi.mocked(positioningService.get).mockReturnValue(new Promise(() => {}));
     renderSignedIn('/persona');
 
     const textarea = await field();
     expect(textarea).toBeDisabled();
-    expect(textarea).toHaveAttribute('placeholder', 'Loading your positioning…');
+    expect(textarea).toHaveAccessibleDescription(`Reading your X profile… ${ADVICE}`);
+    expect(textarea).not.toHaveAttribute('placeholder');
     expect((await panel()).getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   it("says the Positioning couldn't be loaded, and Try again loads it", async () => {
     vi.mocked(positioningService.get)
       .mockRejectedValueOnce(apiError(500, 'boom'))
-      .mockResolvedValue({ text: SAVED, canDraft: true });
+      .mockResolvedValue({ text: SAVED, draft: null });
     renderSignedIn('/persona');
 
     const region = await panel();
@@ -182,7 +195,7 @@ describe('Persona: the Positioning panel', () => {
     expect(positioningService.save).toHaveBeenCalledWith('  I post about pricing.\n');
     expect(textarea).toHaveValue('I post about pricing.');
     expect(region.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(track).toHaveBeenCalledWith('positioning_saved');
+    expect(track).not.toHaveBeenCalledWith('positioning_saved');
 
     fireEvent.change(textarea, { target: { value: 'I post about pricing and churn.' } });
 
@@ -191,7 +204,7 @@ describe('Persona: the Positioning panel', () => {
   });
 
   it('keeps Save disabled while the text is blank or the same as what is saved', async () => {
-    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, canDraft: true });
+    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, draft: null });
     renderSignedIn('/persona');
 
     const textarea = await field();
@@ -259,12 +272,12 @@ describe('Persona: the Positioning panel', () => {
     {
       failure: apiError(429, 'Too many requests. Try again in a minute.'),
       message: 'Too many requests. Try again in a minute.',
-      described: /^Too many requests\. Try again in a minute\. Cover:/,
+      described: /^Too many requests\. Try again in a minute\. Pumpkit plans/,
     },
     {
       failure: Object.assign(new Error('Network Error'), { isAxiosError: true }),
       message: "Couldn't save your positioning. Try again.",
-      described: /^Couldn't save your positioning\. Try again\. Cover:/,
+      described: /^Couldn't save your positioning\. Try again\. Pumpkit plans/,
     },
   ])('says under the textarea why a save failed, keeping the text', async (failed) => {
     const { failure, message, described } = failed;
@@ -283,11 +296,10 @@ describe('Persona: the Positioning panel', () => {
     expect(textarea).not.toHaveAttribute('aria-invalid');
     expect(region.getByRole('button', { name: 'Save' })).toBeEnabled();
     expect(region.queryByText('Saved')).not.toBeInTheDocument();
-    expect(track).not.toHaveBeenCalledWith('positioning_saved');
   });
 
   it('marks the textarea invalid when the server refuses the text, until the next edit', async () => {
-    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, canDraft: true });
+    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, draft: null });
     vi.mocked(positioningService.save).mockRejectedValue(textRefused());
     renderSignedIn('/persona');
 
@@ -306,7 +318,7 @@ describe('Persona: the Positioning panel', () => {
 
     expect(region.queryByRole('alert')).not.toBeInTheDocument();
     expect(textarea).not.toHaveAttribute('aria-invalid');
-    expect(textarea).toHaveAccessibleDescription(/^Cover:/);
+    expect(textarea).toHaveAccessibleDescription(ADVICE);
   });
 
   it('says why a save was refused with a 403 that is not for want of a Subscription', async () => {
@@ -341,7 +353,7 @@ describe('Persona: the Positioning panel', () => {
 
   it('counts an emoji as one character, as the backend does, and leaves room to edit', async () => {
     const emoji = '🎃'.repeat(4000);
-    vi.mocked(positioningService.get).mockResolvedValue({ text: emoji, canDraft: true });
+    vi.mocked(positioningService.get).mockResolvedValue({ text: emoji, draft: null });
     renderSignedIn('/persona');
 
     const textarea = await field();
@@ -368,178 +380,107 @@ describe('Persona: the Positioning panel', () => {
     await waitFor(() => expect(currentPath()).toBe('/subscribe'));
   });
 
-  it('fills the textarea with a draft from the X profile and saves nothing', async () => {
-    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, canDraft: true });
-    vi.mocked(positioningService.draft).mockResolvedValue({
-      text: DRAFTED,
-      reason: null,
-      canDraft: true,
-    });
-    renderSignedIn('/persona');
-
-    const textarea = await field();
-    await waitFor(() => expect(textarea).toHaveValue(SAVED));
-    const region = await panel();
-    fireEvent.click(region.getByRole('button', { name: DRAFT_AGAIN }));
-
-    await waitFor(() => expect(textarea).toHaveValue(DRAFTED));
-    expect(region.getByRole('status')).toHaveTextContent(
-      'Drafted from your X profile. Save to keep it.',
-    );
-    expect(positioningService.save).not.toHaveBeenCalled();
-    expect(region.getByRole('button', { name: 'Save' })).toBeEnabled();
-    expect(region.getByRole('button', { name: DRAFT_AGAIN })).toBeEnabled();
-  });
-
-  it('drops the note about the draft once the User edits it', async () => {
-    vi.mocked(positioningService.draft).mockResolvedValue({
-      text: DRAFTED,
-      reason: null,
-      canDraft: true,
-    });
-    renderSignedIn('/persona');
-
-    const textarea = await field();
-    await waitFor(() => expect(textarea).toBeEnabled());
-    const region = await panel();
-    fireEvent.click(region.getByRole('button', { name: DRAFT_AGAIN }));
-    await region.findByText('Drafted from your X profile. Save to keep it.');
-
-    fireEvent.change(textarea, { target: { value: `${DRAFTED} I sell a course.` } });
-
-    expect(region.queryByText(/Drafted from your X profile/)).not.toBeInTheDocument();
-  });
-
-  it('shows "Reading your X profile…" and disables the panel while a draft is on its way', async () => {
-    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, canDraft: true });
-    vi.mocked(positioningService.draft).mockReturnValue(new Promise(() => {}));
-    renderSignedIn('/persona');
-
-    const textarea = await field();
-    await waitFor(() => expect(textarea).toHaveValue(SAVED));
-    fireEvent.change(textarea, { target: { value: 'I post about pricing.' } });
-    const region = await panel();
-    fireEvent.click(region.getByRole('button', { name: DRAFT_AGAIN }));
-
-    await waitFor(() => expect(textarea).toBeDisabled());
-    expect(textarea).toHaveValue('');
-    expect(textarea).toHaveAttribute('placeholder', 'Reading your X profile…');
-    expect(region.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(region.getByRole('button', { name: DRAFT_AGAIN })).toBeDisabled();
-  });
-
-  it('keeps the text and says why when no draft could be made', async () => {
-    const reason = "We couldn't read your X profile. Write it yourself, a few sentences is enough.";
-    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, canDraft: true });
-    vi.mocked(positioningService.draft).mockResolvedValue({ text: null, reason, canDraft: true });
-    renderSignedIn('/persona');
-
-    const textarea = await field();
-    await waitFor(() => expect(textarea).toHaveValue(SAVED));
-    const region = await panel();
-    fireEvent.click(region.getByRole('button', { name: DRAFT_AGAIN }));
-
-    expect(await region.findByRole('alert')).toHaveTextContent(reason);
-    expect(textarea).toHaveAccessibleDescription(new RegExp(`^${reason}`));
-    expect(textarea).toHaveValue(SAVED);
-    expect(textarea).toBeEnabled();
-    expect(region.getByRole('button', { name: DRAFT_AGAIN })).toBeEnabled();
-  });
-
-  it.each([
-    {
-      failure: apiError(500, 'Something went wrong. Please try again later.'),
-      message: 'Something went wrong. Please try again later.',
-    },
-    {
-      failure: Object.assign(new Error('Network Error'), { isAxiosError: true }),
-      message: "We couldn't draft your positioning. Write it yourself, a few sentences is enough.",
-    },
-  ])('keeps the text and says so when the draft request fails', async ({ failure, message }) => {
-    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, canDraft: true });
-    vi.mocked(positioningService.draft).mockRejectedValue(failure);
-    renderSignedIn('/persona');
-
-    const textarea = await field();
-    await waitFor(() => expect(textarea).toHaveValue(SAVED));
-    const region = await panel();
-    fireEvent.click(region.getByRole('button', { name: DRAFT_AGAIN }));
-
-    expect(await region.findByRole('alert')).toHaveTextContent(message);
-    expect(textarea).toHaveValue(SAVED);
-    expect(region.getByRole('button', { name: DRAFT_AGAIN })).toBeEnabled();
-  });
-
-  it('disables the draft button with "You can draft again tomorrow." for a User at the limit', async () => {
-    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, canDraft: false });
+  it('offers no way to draft again from the X profile, and reads nothing from X', async () => {
+    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, draft: null });
     renderSignedIn('/persona');
 
     await waitFor(async () => expect(await field()).toHaveValue(SAVED));
-    const button = (await panel()).getByRole('button', { name: DRAFT_AGAIN });
+    const region = await panel();
 
-    expect(button).toBeDisabled();
-    expect(button).toHaveAccessibleDescription('You can draft again tomorrow.');
+    expect(region.getAllByRole('button').map((button) => button.textContent)).toEqual(['Save']);
+    expect(region.queryByText(/draft again/i)).not.toBeInTheDocument();
+    expect(region.queryByText(/Drafted from your X profile/)).not.toBeInTheDocument();
+    expect(positioningService.startDraft).not.toHaveBeenCalled();
   });
 
-  it('says nothing about tomorrow while the User has drafts left', async () => {
+  it('starts no draft for a User with no Positioning, and opens empty', async () => {
     renderSignedIn('/persona');
 
     const textarea = await field();
     await waitFor(() => expect(textarea).toBeEnabled());
-    const region = await panel();
-
-    expect(region.getByRole('button', { name: DRAFT_AGAIN })).toBeEnabled();
-    expect(region.queryByText('You can draft again tomorrow.')).not.toBeInTheDocument();
+    expect(textarea).toHaveValue('');
+    expect(positioningService.startDraft).not.toHaveBeenCalled();
   });
 
-  it('disables the draft button once the last draft of the day is used', async () => {
-    vi.mocked(positioningService.draft).mockResolvedValue({
-      text: DRAFTED,
-      reason: null,
-      canDraft: false,
+  it('fills the textarea with a draft the server kept, unsaved', async () => {
+    vi.mocked(positioningService.get).mockResolvedValue({
+      text: null,
+      draft: { state: 'ready', text: SAVED, reason: null },
+    });
+    renderSignedIn('/persona');
+
+    await waitFor(async () => expect(await field()).toHaveValue(SAVED));
+    expect((await panel()).getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(positioningService.save).not.toHaveBeenCalled();
+  });
+
+  it('locks the textarea while a kept draft runs, reads it every 2 seconds and fills it once ready', async () => {
+    vi.mocked(positioningService.get).mockResolvedValue({
+      text: null,
+      draft: { state: 'running', text: null, reason: null },
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderSignedIn('/persona');
+
+      const textarea = await field();
+      await waitFor(() =>
+        expect(textarea).toHaveAccessibleDescription(`Reading your X profile… ${ADVICE}`),
+      );
+      expect(textarea).toBeDisabled();
+      expect(textarea).toHaveValue('');
+      const reads = vi.mocked(positioningService.get).mock.calls.length;
+
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(positioningService.get).toHaveBeenCalledTimes(reads + 1);
+      expect(textarea).toBeDisabled();
+
+      vi.mocked(positioningService.get).mockResolvedValue({
+        text: null,
+        draft: { state: 'ready', text: SAVED, reason: null },
+      });
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+
+      await waitFor(() => expect(textarea).toHaveValue(SAVED));
+      expect(textarea).toBeEnabled();
+      expect(positioningService.startDraft).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says in muted text why a draft failed, under an empty textarea, without an alert', async () => {
+    const reason = "We couldn't read your X profile. Write it yourself.";
+    vi.mocked(positioningService.get).mockResolvedValue({
+      text: null,
+      draft: { state: 'failed', text: null, reason },
     });
     renderSignedIn('/persona');
 
     const textarea = await field();
     await waitFor(() => expect(textarea).toBeEnabled());
-    const region = await panel();
-    fireEvent.click(region.getByRole('button', { name: DRAFT_AGAIN }));
-
-    await waitFor(() => expect(textarea).toHaveValue(DRAFTED));
-    expect(region.getByRole('button', { name: DRAFT_AGAIN })).toBeDisabled();
-    expect(region.getByText('You can draft again tomorrow.')).toBeInTheDocument();
+    expect(textarea).toHaveValue('');
+    expect(textarea).toHaveAccessibleDescription(`${reason} ${ADVICE}`);
+    expect((await panel()).queryByRole('alert')).not.toBeInTheDocument();
+    expect(positioningService.startDraft).not.toHaveBeenCalled();
   });
 
-  it('disables the draft button when the server says the limit is reached', async () => {
-    vi.mocked(positioningService.get).mockResolvedValue({ text: SAVED, canDraft: true });
-    vi.mocked(positioningService.draft).mockRejectedValue(
-      apiError(429, 'You can draft again tomorrow.'),
-    );
-    renderSignedIn('/persona');
-
-    const textarea = await field();
-    await waitFor(() => expect(textarea).toHaveValue(SAVED));
-    const region = await panel();
-    fireEvent.click(region.getByRole('button', { name: DRAFT_AGAIN }));
-
-    expect(await region.findByText('You can draft again tomorrow.')).toBeInTheDocument();
-    expect(region.getByRole('button', { name: DRAFT_AGAIN })).toBeDisabled();
-    expect(textarea).toHaveValue(SAVED);
-  });
-
-  it('sends the User to the Paywall when a draft is refused for want of a Subscription', async () => {
-    vi.mocked(billingService.fetchBillingMe)
-      .mockResolvedValueOnce(SUBSCRIBED)
-      .mockResolvedValue(NOT_SUBSCRIBED);
-    vi.mocked(positioningService.draft).mockRejectedValue(
-      apiError(403, 'This needs a subscription. Subscribe to continue.'),
-    );
+  it('puts the count first, then "Saved" and Save, in the row under the textarea', async () => {
+    vi.mocked(positioningService.save).mockImplementation(async (text) => ({ text }));
     renderSignedIn('/persona');
 
     const textarea = await field();
     await waitFor(() => expect(textarea).toBeEnabled());
-    fireEvent.click((await panel()).getByRole('button', { name: DRAFT_AGAIN }));
+    fireEvent.change(textarea, { target: { value: 'a'.repeat(3700) } });
+    const region = await panel();
+    fireEvent.click(region.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(currentPath()).toBe('/subscribe'));
+    const saved = await region.findByText('Saved');
+    const count = region.getByText('3,700 / 4,000');
+    const save = region.getByRole('button', { name: 'Save' });
+    expect(textarea.compareDocumentPosition(count)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(count.compareDocumentPosition(saved)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(saved.compareDocumentPosition(save)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(save).not.toHaveClass('w-full');
   });
 });

@@ -5,6 +5,7 @@ vi.mock('@/services/userService', () => ({
   userService: {
     fetchProfile: vi.fn(),
     updateProfile: vi.fn(),
+    deleteAccount: vi.fn(),
   },
 }));
 vi.mock('@/services/billingService', () => ({
@@ -60,24 +61,27 @@ vi.mock('@/lib/confetti', () => ({ fireSuccessConfetti: vi.fn() }));
 vi.mock('@/lib/analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/analytics')>()),
   track: vi.fn(),
+  trackBeforeLeaving: vi.fn(),
 }));
 
 import App from '@/App';
 import { InstanceProvider } from '@/features/instance/InstanceProvider';
 import { SELLS_PLANS, WITH_OPERATOR } from '@/features/instance/testInstances';
-import { track } from '@/lib/analytics';
+import { track, trackBeforeLeaving } from '@/lib/analytics';
 import { storageKey } from '@/lib/storage';
 import { fireSuccessConfetti } from '@/lib/confetti';
 import type { Instance } from '@/lib/instance';
-import { redirectTo } from '@/lib/navigation';
+import { hardRedirect, redirectTo } from '@/lib/navigation';
 import { appConnectionService } from '@/services/appConnectionService';
 import { billingService, type BillingMe, type PlanCatalog } from '@/services/billingService';
 import { usageService } from '@/services/usageService';
 import { onboardingService } from '@/services/onboardingService';
+import { postService } from '@/services/postService';
 import { userService, type UserProfile } from '@/services/userService';
 import { xConnectionService, type XConnection } from '@/services/xConnectionService';
 import {
   NOT_SUBSCRIBED,
+  NO_POSTS,
   SUBSCRIBED,
   apiError,
   renderSignedIn,
@@ -153,6 +157,7 @@ function holding(
     },
     subscribed,
     maySubscribe: false,
+    purchasesAvailable: true,
     trialDays: null,
   };
 }
@@ -208,6 +213,7 @@ describe('Settings', () => {
       'Plan',
       'Usage',
       'Connect AI apps',
+      'Delete account',
     ]);
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
@@ -381,6 +387,7 @@ describe('Settings', () => {
         subscription: null,
         subscribed: true,
         maySubscribe: false,
+        purchasesAvailable: true,
         trialDays: null,
         freeAccess: { startsAt: '2028-01-31T12:01:00Z', endsAt: '2028-04-30T12:01:00Z', months: 3 },
       });
@@ -403,6 +410,7 @@ describe('Settings', () => {
         subscription: null,
         subscribed: true,
         maySubscribe: false,
+        purchasesAvailable: true,
         trialDays: null,
         freeAccess: { startsAt: '2028-01-31T12:01:00Z', endsAt: '2028-04-30T12:01:00Z', months: 3 },
       });
@@ -474,6 +482,67 @@ describe('Settings', () => {
         );
       },
     );
+
+    it('opens billing once across both payment actions, keeps confirmed data on failure and retries', async () => {
+      vi.mocked(billingService.fetchBillingMe).mockResolvedValue(holding('past_due', true));
+      vi.mocked(usageService.get).mockResolvedValue(usageWith({ wayOut: 'update_payment' }));
+      let rejectPortal!: (error: unknown) => void;
+      vi.mocked(billingService.openBillingPortal).mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectPortal = reject;
+          }),
+      );
+      renderSettings();
+      const plan = await card('Plan');
+      const fix = await plan.findByRole('button', { name: 'Fix payment' });
+      const usage = await card('Usage');
+      const update = await usage.findByRole('button', {
+        name: 'Update your payment method to buy a top-up',
+      });
+      const loads = vi.mocked(billingService.fetchBillingMe).mock.calls.length;
+      act(() => {
+        fix.click();
+        update.click();
+        fix.click();
+      });
+      expect(billingService.openBillingPortal).toHaveBeenCalledTimes(1);
+      expect(plan.getByRole('button', { name: 'Opening billing…' })).toBeDisabled();
+      expect(usage.getByRole('button', { name: 'Opening billing…' })).toBeDisabled();
+      expect(plan.getByText('Past due')).toBeVisible();
+      await act(async () => {
+        rejectPortal(apiError(502, 'Stripe is down.'));
+      });
+      expect(await plan.findByRole('alert')).toHaveTextContent('Stripe is down.');
+      expect(plan.getByText('Past due')).toBeVisible();
+      expect(billingService.fetchBillingMe).toHaveBeenCalledTimes(loads);
+      expect(plan.getByRole('button', { name: 'Fix payment' })).toBeEnabled();
+      fireEvent.click(plan.getByRole('button', { name: 'Fix payment' }));
+      await waitFor(() => expect(redirectTo).toHaveBeenCalledWith('https://portal.stripe.test/x'));
+      expect(billingService.openBillingPortal).toHaveBeenCalledTimes(2);
+      expect(plan.queryByRole('alert')).not.toBeInTheDocument();
+      expect(plan.getByRole('button', { name: 'Fix payment' })).toBeEnabled();
+    });
+
+    it('refreshes confirmed billing after a persisted browser return without claiming a card update', async () => {
+      renderSettings();
+      const plan = await card('Plan');
+      fireEvent.click(await plan.findByRole('button', { name: 'Manage subscription' }));
+      await waitFor(() => expect(redirectTo).toHaveBeenCalledTimes(1));
+      const loads = vi.mocked(billingService.fetchBillingMe).mock.calls.length;
+      vi.mocked(billingService.fetchBillingMe).mockResolvedValue(
+        holding('active', true, '2029-06-15T00:00:00Z'),
+      );
+      fireEvent(window, new PageTransitionEvent('pageshow', { persisted: false }));
+      expect(billingService.fetchBillingMe).toHaveBeenCalledTimes(loads);
+      fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
+      expect(await plan.findByText('Ends on June 15, 2029')).toBeVisible();
+      expect(billingService.fetchBillingMe).toHaveBeenCalledTimes(loads + 1);
+      expect(plan.getByRole('button', { name: 'Manage subscription' })).toBeEnabled();
+      expect(
+        screen.queryByText(/card (updated|changed)|payment method (updated|changed)/i),
+      ).not.toBeInTheDocument();
+    });
 
     it('shows why the billing portal could not open', async () => {
       vi.mocked(billingService.openBillingPortal).mockRejectedValue(
@@ -819,6 +888,70 @@ describe('Settings', () => {
       expect(await screen.findByRole('dialog', { name: 'Buy a top-up' })).toBeInTheDocument();
     });
 
+    it('keeps existing top-ups visible and disables buying while purchases are paused', async () => {
+      vi.mocked(billingService.fetchPlans).mockResolvedValue({ ...CATALOG, topUp: TOP_UP });
+      vi.mocked(billingService.fetchBillingMe).mockResolvedValue({
+        ...SUBSCRIBED,
+        purchasesAvailable: false,
+      });
+      vi.mocked(usageService.get).mockResolvedValue(
+        usageWith({
+          mayBuyTopUp: true,
+          topUps: [
+            {
+              generationsLeft: 250,
+              xPostsLeft: 50,
+              linkXPostsLeft: 5,
+              expiresAt: new Date('2027-10-03T08:00:00Z'),
+            },
+          ],
+        }),
+      );
+      renderSettings();
+
+      const usageCard = await card('Usage');
+      expect(await usageCard.findByRole('button', { name: 'Buy top-up, €10' })).toBeDisabled();
+      expect(
+        usageCard.getByText('Top-up purchases are temporarily unavailable. Try again later.'),
+      ).toBeVisible();
+      expect(
+        usageCard.getByText('Top-up: 250 generations and 50 X posts left, until 3 October 2027'),
+      ).toBeVisible();
+      expect(billingService.startTopUpCheckout).not.toHaveBeenCalled();
+    });
+
+    it('preserves the top-up offer and checked acceptance when a pause races payment', async () => {
+      vi.mocked(billingService.fetchPlans).mockResolvedValue({ ...CATALOG, topUp: TOP_UP });
+      vi.mocked(usageService.get).mockResolvedValue(usageWith({ mayBuyTopUp: true }));
+      vi.mocked(billingService.startTopUpCheckout).mockRejectedValue(
+        apiError(503, 'Purchases are temporarily unavailable. Try again later.', {
+          code: 'BILLING_PURCHASES_PAUSED',
+        }),
+      );
+      renderSettings();
+      fireEvent.click(await screen.findByRole('button', { name: 'Buy top-up, €10' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Buy a top-up' });
+      for (const box of within(dialog).getAllByRole('checkbox')) fireEvent.click(box);
+      const pay = within(dialog).getByRole('button', { name: 'Pay €10' });
+      fireEvent.click(pay);
+
+      expect(
+        await within(dialog).findByText(
+          'Top-up purchases are temporarily unavailable. Try again later.',
+        ),
+      ).toBeVisible();
+      expect(
+        within(dialog).getByText(/^250 generations and 50 X posts, up to 5 with a link, for €10/),
+      ).toBeVisible();
+      for (const box of within(dialog).getAllByRole('checkbox')) expect(box).toBeChecked();
+      expect(pay).toBeDisabled();
+      fireEvent.click(pay);
+      expect(billingService.startTopUpCheckout).toHaveBeenCalledTimes(1);
+      expect(redirectTo).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('button', { name: 'Buy top-up, €10' })).toBeDisabled();
+    });
+
     it('leaves a count with no limit out of a top-up and its offer', async () => {
       vi.mocked(billingService.fetchPlans).mockResolvedValue({
         ...CATALOG,
@@ -965,6 +1098,7 @@ describe('Settings', () => {
       expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
         'Profile',
         'Connect AI apps',
+        'Delete account',
       ]);
       expect(screen.queryByRole('button', { name: 'Connect X' })).not.toBeInTheDocument();
       expect(billingService.fetchBillingMe).not.toHaveBeenCalled();
@@ -989,11 +1123,222 @@ describe('Settings', () => {
     expect(document.documentElement).toHaveClass('dark');
   });
 
+  describe('Delete account', () => {
+    beforeEach(() => {
+      vi.mocked(userService.deleteAccount).mockReset();
+      vi.mocked(postService.list).mockReset().mockResolvedValue(NO_POSTS);
+      vi.mocked(hardRedirect).mockReset();
+      vi.mocked(billingService.fetchBillingMe).mockResolvedValue(NOT_SUBSCRIBED);
+    });
+
+    async function openDeletion() {
+      renderSettings();
+      const section = await card('Delete account');
+      expect(
+        section.getByText(
+          'Deletes your account and everything in it, and disconnects your X account.',
+        ),
+      ).toBeInTheDocument();
+      fireEvent.click(section.getByRole('button', { name: 'Delete account' }));
+      return within(await screen.findByRole('alertdialog', { name: 'Delete your account?' }));
+    }
+
+    async function confirmWith(dialog: ReturnType<typeof within>, handle = '@ada') {
+      fireEvent.change(await dialog.findByLabelText('Type @ada to confirm'), {
+        target: { value: handle },
+      });
+      fireEvent.click(dialog.getByRole('button', { name: 'Delete my account' }));
+    }
+
+    it('says what deleting loses, and that posts already on X stay there', async () => {
+      const dialog = await openDeletion();
+
+      expect(dialog.getByText("This can't be undone. Deleting your account:")).toBeInTheDocument();
+      expect(dialog.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'disconnects X and every connected AI app',
+      ]);
+      expect(dialog.getByText('Posts already on X stay on X.')).toBeInTheDocument();
+    });
+
+    it('says scheduled posts waiting to go out are deleted', async () => {
+      vi.mocked(postService.list).mockResolvedValue({
+        ...NO_POSTS,
+        counts: { ...NO_POSTS.counts, scheduled: 2 },
+      });
+      const dialog = await openDeletion();
+
+      expect(
+        await dialog.findByText('deletes your scheduled posts before they go out'),
+      ).toBeInTheDocument();
+      expect(dialog.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'deletes your scheduled posts before they go out',
+        'disconnects X and every connected AI app',
+      ]);
+    });
+
+    it.each(['trialing', 'active', 'past_due', 'unpaid', 'paused'] as const)(
+      'warns that deleting ends a %s subscription',
+      async (status) => {
+        vi.mocked(billingService.fetchBillingMe).mockResolvedValue({
+          ...SUBSCRIBED,
+          subscription: { ...SUBSCRIBED.subscription!, status },
+        });
+        vi.mocked(usageService.get).mockResolvedValue(
+          usageWith({
+            topUps: [
+              {
+                generationsLeft: 40,
+                xPostsLeft: 10,
+                linkXPostsLeft: 1,
+                expiresAt: new Date('2027-01-01T00:00:00Z'),
+              },
+            ],
+          }),
+        );
+        const dialog = await openDeletion();
+
+        expect(await dialog.findByText('ends your subscription now, with no refund')).toBeVisible();
+        await waitFor(() =>
+          expect(dialog.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+            'ends your subscription now, with no refund',
+            'loses your unused top-ups',
+            'disconnects X and every connected AI app',
+          ]),
+        );
+      },
+    );
+
+    it('says unused top-ups are lost when usage could not load', async () => {
+      vi.mocked(billingService.fetchBillingMe).mockResolvedValue(SUBSCRIBED);
+      vi.mocked(usageService.get).mockRejectedValue(apiError(500, 'Down.'));
+      renderSettings();
+      expect(
+        await screen.findByText("Couldn't load your usage. Reload the page to try again."),
+      ).toBeInTheDocument();
+      const section = await card('Delete account');
+      fireEvent.click(section.getByRole('button', { name: 'Delete account' }));
+      const dialog = within(await screen.findByRole('alertdialog'));
+
+      expect(dialog.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'ends your subscription now, with no refund',
+        'loses your unused top-ups',
+        'disconnects X and every connected AI app',
+      ]);
+    });
+
+    it('says unused top-ups are lost', async () => {
+      vi.mocked(billingService.fetchBillingMe).mockResolvedValue(SUBSCRIBED);
+      vi.mocked(usageService.get).mockResolvedValue(
+        usageWith({
+          topUps: [
+            {
+              generationsLeft: 40,
+              xPostsLeft: 10,
+              linkXPostsLeft: 1,
+              expiresAt: new Date('2027-01-01T00:00:00Z'),
+            },
+          ],
+        }),
+      );
+      const dialog = await openDeletion();
+
+      expect(await dialog.findByText('loses your unused top-ups')).toBeVisible();
+      expect(dialog.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'ends your subscription now, with no refund',
+        'loses your unused top-ups',
+        'disconnects X and every connected AI app',
+      ]);
+    });
+
+    it('enables Delete my account only once the handle matches', async () => {
+      const dialog = await openDeletion();
+      const field = await dialog.findByLabelText('Type @ada to confirm');
+      const confirm = dialog.getByRole('button', { name: 'Delete my account' });
+      expect(confirm).toBeDisabled();
+
+      fireEvent.change(field, { target: { value: '@grace' } });
+      expect(confirm).toBeDisabled();
+
+      fireEvent.change(field, { target: { value: 'ADA' } });
+      expect(confirm).toBeEnabled();
+    });
+
+    it('reads Deleting… and holds the dialog open while it runs', async () => {
+      vi.mocked(userService.deleteAccount).mockReturnValue(new Promise(() => undefined));
+      const dialog = await openDeletion();
+
+      await confirmWith(dialog);
+
+      expect(await dialog.findByRole('button', { name: 'Deleting…' })).toBeDisabled();
+      expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+      expect(dialog.getByLabelText('Type @ada to confirm')).toBeDisabled();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['publishing_in_progress', 'A post is going out on X right now. Try again in a minute.'],
+      [
+        'billing_operation_pending',
+        'A billing change is still being processed. Try again in a few minutes.',
+      ],
+      ['unpaid_invoice', 'You have an unpaid invoice. Contact support to delete your account.'],
+    ])('shows the %s refusal inside the dialog', async (code, message) => {
+      vi.mocked(userService.deleteAccount).mockRejectedValue(apiError(409, message, { code }));
+      const dialog = await openDeletion();
+
+      await confirmWith(dialog);
+
+      expect(await dialog.findByRole('alert')).toHaveTextContent(message);
+      expect(dialog.getByRole('button', { name: 'Delete my account' })).toBeEnabled();
+      expect(hardRedirect).not.toHaveBeenCalled();
+    });
+
+    it("says it couldn't end the subscription when Stripe failed, and stays open", async () => {
+      const message = "Couldn't end your subscription. Try again, or contact support.";
+      vi.mocked(userService.deleteAccount).mockRejectedValue(apiError(502, message));
+      const dialog = await openDeletion();
+
+      await confirmWith(dialog);
+
+      expect(await dialog.findByRole('alert')).toHaveTextContent(message);
+      expect(dialog.getByRole('button', { name: 'Delete my account' })).toBeEnabled();
+      expect(hardRedirect).not.toHaveBeenCalled();
+    });
+
+    it('asks to try again when the request never got an answer', async () => {
+      vi.mocked(userService.deleteAccount).mockRejectedValue(
+        Object.assign(new Error('Network Error'), { isAxiosError: true }),
+      );
+      const dialog = await openDeletion();
+
+      await confirmWith(dialog);
+
+      expect(await dialog.findByRole('alert')).toHaveTextContent(
+        "Couldn't delete your account. Try again.",
+      );
+    });
+
+    it('signs out to the login page saying the account is deleted', async () => {
+      vi.mocked(userService.deleteAccount).mockResolvedValue(undefined);
+      const dialog = await openDeletion();
+
+      await confirmWith(dialog, 'ada');
+
+      await waitFor(() =>
+        expect(hardRedirect).toHaveBeenCalledWith('/login?notice=account_deleted'),
+      );
+      expect(userService.deleteAccount).toHaveBeenCalledWith('ada');
+      expect(trackBeforeLeaving).toHaveBeenCalledWith('account_deleted');
+    });
+  });
+
   describe('Footer', () => {
     const ANALYTICS = {
       key: 'phc_test',
       host: 'https://eu.i.posthog.com',
       ui_host: 'https://eu.posthog.com',
+      env: 'prod',
     };
 
     it('links to the company details, the Privacy Policy and the Terms in a new tab', async () => {
@@ -1011,26 +1356,18 @@ describe('Settings', () => {
       }
     });
 
-    it('offers Cookie settings next to the legal links', async () => {
-      renderSettings({ instance: { ...WITH_OPERATOR, analytics: ANALYTICS } });
-
-      const legal = within(await screen.findByRole('navigation', { name: 'Legal' }));
-      expect(legal.getByRole('button', { name: 'Cookie settings' })).toBeInTheDocument();
-    });
-
-    it('offers only Cookie settings on an Instance with analytics but no Operator details', async () => {
+    it('has no footer links on an Instance with analytics but no Operator details', async () => {
       renderSettings({ instance: { ...SELLS_PLANS, analytics: ANALYTICS } });
 
-      expect(await screen.findByRole('button', { name: 'Cookie settings' })).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Privacy Policy' })).not.toBeInTheDocument();
+      await card('Profile');
+      expect(screen.queryByRole('navigation', { name: 'Legal' })).not.toBeInTheDocument();
     });
 
-    it('has no legal links or Cookie settings on an Instance with neither', async () => {
+    it('has no legal links on an Instance with neither', async () => {
       renderSettings();
 
       await card('Profile');
       expect(screen.queryByRole('link', { name: 'Privacy Policy' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Cookie settings' })).not.toBeInTheDocument();
     });
   });
 });
@@ -1612,51 +1949,71 @@ it('requires a fresh reviewed offer after a changed date and omits legal boxes w
   expect(billingService.createPaidSignup).toHaveBeenCalledTimes(1);
 });
 
-it('replays the original accepted signup after reload only when its status is absent', async () => {
-  sessionStorage.clear();
-  const original = {
-    operationId: '550e8400-e29b-41d4-a716-446655440000',
-    revision: 'accepted-once',
-    termsVersion: null,
-    acceptedTerms: false,
-    requestedImmediateStart: false,
-    approvedSpecificClauses: false,
-    language: 'en',
-  };
-  sessionStorage.setItem(storageKey('paid-signup'), JSON.stringify(original));
-  vi.mocked(onboardingService.fetchNextStep).mockResolvedValue(null);
-  vi.mocked(userService.fetchProfile).mockResolvedValue(ADA);
-  vi.mocked(appConnectionService.list).mockResolvedValue([]);
-  vi.mocked(usageService.get).mockResolvedValue(usageWith());
-  vi.mocked(billingService.fetchPlans).mockResolvedValue(CATALOG);
-  vi.mocked(billingService.fetchBillingMe).mockResolvedValue({
-    ...SUBSCRIBED,
-    subscription: null,
-    freeAccess: { startsAt: '2028-01-31T12:00:00Z', endsAt: '2028-03-31T12:00:00Z', months: 2 },
-  });
-  vi.mocked(billingService.fetchPaidSignup)
-    .mockReset()
-    .mockRejectedValue(apiError(404, 'Not found'));
-  vi.mocked(billingService.createPaidSignup).mockReset().mockResolvedValue({
-    operationId: original.operationId,
-    status: 'pending',
-    detail: null,
-    url: 'https://checkout.test/existing-setup',
-    sessionId: 'cs_existing',
-    firstPaymentAt: '2028-03-31T12:00:00Z',
-    planKey: 'pumpkit_pro_monthly',
-  });
-  vi.mocked(redirectTo).mockClear();
-  renderSettings();
-  const plan = await card('Plan');
-  const resume = await plan.findByRole('button', { name: 'Continue checkout' });
-  expect(billingService.createPaidSignup).toHaveBeenCalledTimes(1);
-  expect(billingService.createPaidSignup).toHaveBeenCalledWith(original);
-  expect(redirectTo).not.toHaveBeenCalled();
-  fireEvent.click(resume);
-  expect(redirectTo).toHaveBeenCalledWith('https://checkout.test/existing-setup');
-  expect(sessionStorage.getItem(storageKey('paid-signup'))).toContain(original.operationId);
-});
+it.each([false, true])(
+  'handles a saved signup with absent status while purchase pause is %s',
+  async (purchasesPaused) => {
+    sessionStorage.clear();
+    const original = {
+      operationId: '550e8400-e29b-41d4-a716-446655440000',
+      revision: 'accepted-once',
+      termsVersion: null,
+      acceptedTerms: false,
+      requestedImmediateStart: false,
+      approvedSpecificClauses: false,
+      language: 'en',
+    };
+    sessionStorage.setItem(storageKey('paid-signup'), JSON.stringify(original));
+    vi.mocked(onboardingService.fetchNextStep).mockResolvedValue(null);
+    vi.mocked(userService.fetchProfile).mockResolvedValue(ADA);
+    vi.mocked(appConnectionService.list).mockResolvedValue([]);
+    vi.mocked(usageService.get).mockResolvedValue(usageWith());
+    vi.mocked(billingService.fetchPlans).mockResolvedValue(CATALOG);
+    vi.mocked(billingService.fetchBillingMe).mockResolvedValue({
+      ...SUBSCRIBED,
+      subscription: null,
+      freeAccess: { startsAt: '2028-01-31T12:00:00Z', endsAt: '2028-03-31T12:00:00Z', months: 2 },
+    });
+    vi.mocked(billingService.fetchPaidSignup)
+      .mockReset()
+      .mockRejectedValue(apiError(404, 'Not found'));
+    vi.mocked(billingService.createPaidSignup).mockReset().mockResolvedValue({
+      operationId: original.operationId,
+      status: 'pending',
+      detail: null,
+      url: 'https://checkout.test/existing-setup',
+      sessionId: 'cs_existing',
+      firstPaymentAt: '2028-03-31T12:00:00Z',
+      planKey: 'pumpkit_pro_monthly',
+    });
+    if (purchasesPaused) {
+      vi.mocked(billingService.createPaidSignup).mockRejectedValue(
+        apiError(503, 'Purchases are temporarily unavailable.', {
+          code: 'BILLING_PURCHASES_PAUSED',
+        }),
+      );
+    }
+    vi.mocked(redirectTo).mockClear();
+    renderSettings();
+    const plan = await card('Plan');
+    if (purchasesPaused) {
+      expect(
+        await plan.findByText('New subscriptions are temporarily unavailable. Try again later.'),
+      ).toBeInTheDocument();
+      expect(plan.queryByRole('button', { name: 'Check signup' })).not.toBeInTheDocument();
+      expect(sessionStorage.getItem(storageKey('paid-signup'))).toBeNull();
+      expect(billingService.createPaidSignup).toHaveBeenCalledTimes(1);
+      expect(redirectTo).not.toHaveBeenCalled();
+      return;
+    }
+    const resume = await plan.findByRole('button', { name: 'Continue checkout' });
+    expect(billingService.createPaidSignup).toHaveBeenCalledTimes(1);
+    expect(billingService.createPaidSignup).toHaveBeenCalledWith(original);
+    expect(redirectTo).not.toHaveBeenCalled();
+    fireEvent.click(resume);
+    expect(redirectTo).toHaveBeenCalledWith('https://checkout.test/existing-setup');
+    expect(sessionStorage.getItem(storageKey('paid-signup'))).toContain(original.operationId);
+  },
+);
 
 it.each(['http-conflict', 'completed-with-detail', 'unknown-conflict'])(
   'handles signup cancellation %s without false success',
@@ -2007,3 +2364,79 @@ describe('future billing frequency', () => {
     expect(billingService.previewPlanChange).not.toHaveBeenCalled();
   });
 });
+
+it.each(['initial', 'stale', 'uncertain'])(
+  'handles an %s purchase-availability result without losing signup state',
+  async (pause) => {
+    sessionStorage.clear();
+    vi.mocked(xConnectionService.get).mockResolvedValue(CONNECTED);
+    vi.mocked(onboardingService.fetchNextStep).mockResolvedValue(null);
+    vi.mocked(userService.fetchProfile).mockResolvedValue(ADA);
+    vi.mocked(appConnectionService.list).mockResolvedValue([]);
+    vi.mocked(usageService.get).mockResolvedValue(usageWith());
+    vi.mocked(billingService.fetchPlans).mockResolvedValue({ ...CATALOG, couponsEnabled: true });
+    vi.mocked(billingService.fetchBillingMe).mockResolvedValue({
+      ...SUBSCRIBED,
+      subscription: null,
+      mayArrangePaidSignup: true,
+      purchasesAvailable: pause !== 'initial',
+      freeAccess: { startsAt: '2028-01-31T12:00:00Z', endsAt: '2028-03-31T12:00:00Z', months: 2 },
+    });
+    vi.mocked(billingService.previewPaidSignup).mockReset().mockResolvedValue({
+      planKey: 'pumpkit_pro_monthly',
+      productName: 'Pro',
+      amount: 900,
+      currency: 'eur',
+      interval: 'month',
+      intervalCount: 1,
+      firstPaymentAt: '2028-03-31T12:00:00Z',
+      termsVersion: '2026-11-08',
+      revision: 'retained-future-offer',
+    });
+    vi.mocked(billingService.createPaidSignup)
+      .mockReset()
+      .mockRejectedValue(
+        apiError(
+          503,
+          'Purchases are temporarily unavailable.',
+          pause === 'uncertain' ? {} : { code: 'BILLING_PURCHASES_PAUSED' },
+        ),
+      );
+    vi.mocked(redirectTo).mockClear();
+    renderSettings();
+    const plan = await card('Plan');
+    fireEvent.click(await plan.findByRole('button', { name: 'Arrange subscription' }));
+    fireEvent.click(plan.getByRole('button', { name: 'Review monthly plan' }));
+    const offer = await plan.findByRole('region', { name: 'Review future subscription' });
+    for (const box of within(offer).getAllByRole('checkbox')) fireEvent.click(box);
+    const confirm = within(offer).getByRole('button', { name: 'Agree and continue to checkout' });
+    if (pause !== 'initial') fireEvent.click(confirm);
+    if (pause === 'uncertain') {
+      expect(
+        await plan.findByText(/Check signup to retrieve its result safely/),
+      ).toBeInTheDocument();
+      expect(plan.getByRole('button', { name: 'Check signup' })).toBeEnabled();
+      expect(sessionStorage.getItem(storageKey('paid-signup'))).toContain('retained-future-offer');
+      expect(billingService.createPaidSignup).toHaveBeenCalledTimes(1);
+      expect(redirectTo).not.toHaveBeenCalled();
+      return;
+    }
+    expect(
+      await plan.findByText('New subscriptions are temporarily unavailable. Try again later.'),
+    ).toBeInTheDocument();
+    const retainedOffer = plan.getByRole('region', { name: 'Review future subscription' });
+    expect(retainedOffer).toHaveTextContent('March 31, 2028');
+    expect(retainedOffer).toHaveTextContent('€9');
+    for (const box of within(retainedOffer).getAllByRole('checkbox')) expect(box).toBeChecked();
+    const retainedConfirm = within(retainedOffer).getByRole('button', {
+      name: 'Agree and continue to checkout',
+    });
+    expect(retainedConfirm).toBeDisabled();
+    fireEvent.click(retainedConfirm);
+    expect(billingService.createPaidSignup).toHaveBeenCalledTimes(pause === 'stale' ? 1 : 0);
+    expect(plan.queryByRole('button', { name: 'Check signup' })).not.toBeInTheDocument();
+    expect(plan.getByText('No automatic payment')).toBeInTheDocument();
+    expect(sessionStorage.getItem(storageKey('paid-signup'))).toBeNull();
+    expect(redirectTo).not.toHaveBeenCalled();
+  },
+);

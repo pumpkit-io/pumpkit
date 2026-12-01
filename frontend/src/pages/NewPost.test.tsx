@@ -40,7 +40,7 @@ vi.mock('@/services/inspirationAuthorService', async (importOriginal) => ({
 vi.mock('@/services/positioningService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/positioningService')>()),
   positioningService: {
-    get: vi.fn().mockResolvedValue({ text: 'I post about bootstrapping.', canDraft: true }),
+    get: vi.fn().mockResolvedValue({ text: 'I post about bootstrapping.', draft: null }),
     save: vi.fn(),
     draft: vi.fn(),
   },
@@ -285,7 +285,7 @@ describe('New post', () => {
     vi.mocked(briefService.plan).mockReset();
     vi.mocked(positioningService.get)
       .mockReset()
-      .mockResolvedValue({ text: 'I post about bootstrapping.', canDraft: true });
+      .mockResolvedValue({ text: 'I post about bootstrapping.', draft: null });
     vi.mocked(postService.get).mockReset().mockResolvedValue(postWith('the final text'));
     vi.mocked(postService.addVersion).mockReset();
     vi.mocked(xConnectionService.get).mockReset().mockResolvedValue(null);
@@ -369,7 +369,7 @@ describe('New post', () => {
 
     it('replaces the write button with "Set up your persona" while the User has no Positioning', async () => {
       vi.mocked(billingService.fetchBillingMe).mockResolvedValue(SUBSCRIBED);
-      vi.mocked(positioningService.get).mockResolvedValue({ text: null, canDraft: true });
+      vi.mocked(positioningService.get).mockResolvedValue({ text: null, draft: null });
       renderNewPost();
 
       const area = await writer();
@@ -561,13 +561,25 @@ describe('New post', () => {
           { way_out: 'update_payment' },
         ),
       );
-      vi.mocked(billingService.openBillingPortal).mockResolvedValue('https://billing.test/portal');
+      let resolvePortal!: (url: string) => void;
+      vi.mocked(billingService.openBillingPortal).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePortal = resolve;
+          }),
+      );
       const area = await readyToWrite();
 
       await writeBrief(area, 'ship small things');
-      fireEvent.click(await area.findByRole('button', { name: 'Update your payment method' }));
-
+      const update = await area.findByRole('button', { name: 'Update your payment method' });
+      fireEvent.click(update);
+      expect(area.getByRole('button', { name: 'Opening billing…' })).toBeDisabled();
+      fireEvent.click(update);
+      await act(async () => {
+        resolvePortal('https://billing.test/portal');
+      });
       await waitFor(() => expect(redirectTo).toHaveBeenCalledWith('https://billing.test/portal'));
+      expect(area.getByRole('button', { name: 'Update your payment method' })).toBeEnabled();
     });
 
     it('offers a paid-up User at the limit to buy a top-up, behind the Terms', async () => {
@@ -592,7 +604,7 @@ describe('New post', () => {
       ).toBeInTheDocument();
       expect(
         within(dialog).getByRole('checkbox', {
-          name: 'I ask for the top-up to be available immediately, and acknowledge I lose the 14-day right of withdrawal once I use any of it.',
+          name: 'I ask for the top-up to be available immediately, and acknowledge I lose the 14-day right of withdrawal once I use any of it, subject to any additional withdrawal rights in clause 13.',
         }),
       ).toBeInTheDocument();
       const pay = within(dialog).getByRole('button', { name: 'Pay €10' });
@@ -1034,7 +1046,7 @@ describe('Recent briefs on New post', () => {
     vi.mocked(briefService.recent).mockReset().mockResolvedValue([]);
     vi.mocked(positioningService.get)
       .mockReset()
-      .mockResolvedValue({ text: 'I post about bootstrapping.', canDraft: true });
+      .mockResolvedValue({ text: 'I post about bootstrapping.', draft: null });
     vi.mocked(usageService.get).mockReset().mockResolvedValue({ allowance: null });
     vi.mocked(xConnectionService.get).mockReset().mockResolvedValue(null);
   });

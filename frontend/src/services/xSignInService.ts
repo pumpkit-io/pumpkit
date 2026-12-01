@@ -7,8 +7,9 @@ export interface XSignInCompletion {
 }
 
 export const xSignInService = {
-  async start(): Promise<string> {
-    const response = await api.get('/login/x');
+  async start(analyticsId: string | null): Promise<string> {
+    const params = analyticsId === null ? {} : { analytics_id: analyticsId };
+    const response = await api.get('/login/x', { params });
     return response.data.url;
   },
   async complete(data: XSignInCompletion): Promise<{ accessToken: string; expiresAt: string }> {

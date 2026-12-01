@@ -1,10 +1,9 @@
 from datetime import timedelta
-from unittest.mock import MagicMock
 
 import pytest
 from httpx import AsyncClient
 
-import pumpkit.scheduling.publish as publish_module
+from pumpkit.core.analytics import Capture
 from pumpkit.core.config import settings
 from pumpkit.posts.models import Post
 from pumpkit.scheduling.publisher import run_pass
@@ -341,29 +340,30 @@ async def test_reconnecting_clears_the_reconnect_flag(
 
 
 async def test_published_and_failed_are_tracked_for_analytics(
-    client, subscribed, fake_x_publisher, clock, monkeypatch, connect_x, post_with
+    client, subscribed, fake_x_publisher, clock, fake_posthog, connect_x, post_with
 ):
-    captured = MagicMock()
-    monkeypatch.setattr(publish_module, "posthog_client", captured)
     await connect_x()
     await _post_now(client, post_with)
     fake_x_publisher.fail_publish = XOutcomeUnknownError("timeout")
 
     await _post_now(client, post_with)
 
-    assert [call.args[0] for call in captured.capture.call_args_list] == [
+    assert [
+        capture.event
+        for capture in fake_posthog.events("scheduled_post_published", "scheduled_post_failed")
+    ] == [
         "scheduled_post_published",
         "scheduled_post_failed",
     ]
-    published, failed = captured.capture.call_args_list
-    assert published.kwargs["properties"] == {
+    published, failed = fake_posthog.events("scheduled_post_published", "scheduled_post_failed")
+    assert published.properties == {
         "source": "final",
         "destination": "profile",
         "format": "post",
         "part_count": 1,
         "has_media": False,
     }
-    assert failed.kwargs["properties"] == {
+    assert failed.properties == {
         "reason": "outcome_unknown",
         "format": "post",
         "part_count": 1,
@@ -372,25 +372,25 @@ async def test_published_and_failed_are_tracked_for_analytics(
 
 
 async def test_a_post_x_refuses_is_tracked_as_refused_by_x(
-    client, subscribed, fake_x_publisher, clock, monkeypatch, connect_x, post_with
+    client, subscribed, fake_x_publisher, clock, fake_posthog, connect_x, post_with
 ):
-    captured = MagicMock()
-    monkeypatch.setattr(publish_module, "posthog_client", captured)
     await connect_x()
     fake_x_publisher.fail_publish = XPostRejectedError(400, "Nope")
 
     await _post_now(client, post_with)
 
-    captured.capture.assert_called_once_with(
-        "scheduled_post_failed",
-        distinct_id=subscribed.user_id,
-        properties={
-            "reason": "refused_by_x",
-            "format": "post",
-            "part_count": 1,
-            "has_media": False,
-        },
-    )
+    assert fake_posthog.events("scheduled_post_failed") == [
+        Capture(
+            "scheduled_post_failed",
+            distinct_id=subscribed.user_id,
+            properties={
+                "reason": "refused_by_x",
+                "format": "post",
+                "part_count": 1,
+                "has_media": False,
+            },
+        )
+    ]
 
 
 async def _schedule(client: AsyncClient, post_with, publish_at: str, text: str = "Later today."):
@@ -531,10 +531,8 @@ async def test_scheduling_a_post_copies_its_text_from_the_latest_feedback(
 
 
 async def test_post_now_on_a_post_publishes_its_text_and_tracks_its_source(
-    client, post, fake_x_publisher, clock, monkeypatch, connect_x
+    client, post, fake_x_publisher, clock, fake_posthog, connect_x
 ):
-    captured = MagicMock()
-    monkeypatch.setattr(publish_module, "posthog_client", captured)
     await connect_x()
 
     response = await client.post(SCHEDULED_POSTS, json={"publish_now": True, "post_id": post["id"]})
@@ -542,8 +540,8 @@ async def test_post_now_on_a_post_publishes_its_text_and_tracks_its_source(
     assert response.status_code == 201, response.text
     assert response.json()["state"] == "published"
     assert fake_x_publisher.published == [("access-1001-1", "Version one.")]
-    [published] = captured.capture.call_args_list
-    assert published.kwargs["properties"] == {
+    [published] = fake_posthog.events("scheduled_post_published")
+    assert published.properties == {
         "source": "final",
         "destination": "profile",
         "format": "post",
