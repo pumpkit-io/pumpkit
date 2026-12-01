@@ -149,8 +149,8 @@ async def test_x_unreadable_is_refused_and_reported(subscribed, mcp, fake_x_read
 
     assert error_text(result) == "X can't be read right now. Please try again later."
     error_id = result["structuredContent"]["error_id"]
-    fake_posthog.capture_exception.assert_called_once()
-    assert fake_posthog.capture_exception.call_args.kwargs["properties"]["error_id"] == error_id
+    assert len(fake_posthog.exceptions) == 1
+    assert fake_posthog.exceptions[-1].properties["error_id"] == error_id
     assert (await mcp.call_tool("list_inspiration_authors"))["structuredContent"] == {"data": []}
 
 

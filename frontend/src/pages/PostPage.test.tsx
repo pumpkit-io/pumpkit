@@ -5153,13 +5153,7 @@ describe('Post page', () => {
         '2026-10-12T07:00:00.000Z',
         { community: null, shareWithFollowers: false },
       );
-      expect(track).toHaveBeenCalledWith('scheduled_post_created', {
-        format: 'post',
-        part_count: 1,
-        source: 'final',
-        post_now: false,
-        destination: 'profile',
-      });
+      expect(track).not.toHaveBeenCalledWith('scheduled_post_created', expect.anything());
       expect(
         panel('Scheduled').getByText('Scheduled for Mon, Oct 12, 9:00 AM'),
       ).toBeInTheDocument();
@@ -5323,14 +5317,7 @@ describe('Post page', () => {
         '2026-10-12T07:00:00.000Z',
         { community: { id: COMMUNITY_ID, name: null }, shareWithFollowers: false },
       );
-      expect(track).toHaveBeenCalledWith('scheduled_post_created', {
-        format: 'post',
-        part_count: 1,
-        source: 'final',
-        post_now: false,
-        destination: 'community',
-        share_with_followers: false,
-      });
+      expect(track).not.toHaveBeenCalledWith('scheduled_post_created', expect.anything());
     });
 
     it('schedules into a Community picked from the past ones, shared with followers', async () => {
@@ -5426,13 +5413,7 @@ describe('Post page', () => {
         { postId: 'post_01' },
         { community: null, shareWithFollowers: false },
       );
-      expect(track).toHaveBeenCalledWith('scheduled_post_created', {
-        format: 'thread',
-        part_count: 2,
-        source: 'final',
-        post_now: true,
-        destination: 'profile',
-      });
+      expect(track).not.toHaveBeenCalledWith('scheduled_post_created', expect.anything());
       expect(panel('Published').getByRole('link', { name: 'View on X' })).toHaveAttribute(
         'href',
         'https://x.com/i/web/status/1890000000000000001',
