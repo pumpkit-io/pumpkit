@@ -84,6 +84,10 @@ _Avoid_: price, tier, product
 A User's ongoing paid or trialling commitment to one Plan. A User has at most one Running Subscription; a User may hold several Ended ones from the past.
 _Avoid_: membership, purchase
 
+**Seller**:
+The party identified at checkout as selling a purchase: the Operator or Self-hoster in seller mode, or Sold through Link, LLC under Managed Payments. A Subscription keeps the seller it started with; whoever runs the Instance remains responsible for providing Pumpkit in either case (ADR 0028).
+_Avoid_: Operator (as a synonym for the seller of every purchase)
+
 **Running**:
 A Subscription that has started and not Ended: trialling, paid up, behind on payment, or paused. A Subscription whose first payment is still waiting on the User is not yet Running.
 _Avoid_: live, active (for this broader sense)
@@ -129,6 +133,10 @@ _Avoid_: credits, credit pack, add-on, extra usage
 **Positioning**:
 A User's own account of who they are on X, what they post about, who they write for, what they post for and what they can point readers to, as one free text. Pumpkit drafts it from their X profile and recent posts, and the User edits it.
 _Avoid_: bio, profile, niche, brand
+
+**Positioning draft**:
+The text Pumpkit writes for a User's Positioning from their X profile and recent posts, once, starting when they sign in without one. It is not their Positioning until they save it.
+_Avoid_: suggestion, generated positioning, Draft (a Draft is a Post)
 
 **Persona**:
 What Pumpkit writes a User's Posts around: their Positioning, which they edit on the Persona page. A User with no Positioning has an empty Persona and cannot plan a Brief.
@@ -266,6 +274,3 @@ _Avoid_: ToS, terms and conditions, EULA, user agreement
 The Operator's notice of which personal data the hosted Pumpkit processes, why, with whom, for how long, and how people exercise their rights over it.
 _Avoid_: privacy notice, data policy, cookie policy (it covers cookies too)
 
-**Analytics consent**:
-A visitor's choice to allow or refuse product analytics and session recording in their browser. Until they allow it, Pumpkit sends nothing to the analytics provider.
-_Avoid_: cookie consent, tracking consent, GDPR consent

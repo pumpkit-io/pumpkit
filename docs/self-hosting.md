@@ -179,7 +179,7 @@ Reads a User's newest posts to draft their Positioning (ADR 0005), and the name 
 - Pricing: [twitterapi.io pricing](https://twitterapi.io/pricing).
 - Settings: `TWITTERAPI_IO_API_KEY`.
 - Without it: `scripts/setup.sh` refuses to write `.env`. With a wrong key, the Positioning draft comes back empty and the User writes their Positioning themselves. A pasted Community shows its ID instead of its name, and posting into it still works.
-- **Check:** **Draft again from my X profile** on the **Persona** page fills the textarea.
+- **Check:** sign in with an X account that has no Positioning yet. The **Persona** step of Onboarding opens with a draft from that account's X profile in the textarea.
 
 ### Inactive legacy sign-in implementations
 
@@ -225,18 +225,43 @@ curl -s http://localhost:8080/api/v1/instance | grep -o '"support_email":"[^"]*"
 
 ### PostHog
 
-Product analytics behind the consent banner (ADR 0009), and optionally backend events and error tracking.
+Product analytics with no consent banner (ADR 0034), and optionally backend events and error tracking.
 
 - Get a key: create a project at [PostHog](https://posthog.com) and copy its project API key.
 - Pricing: [posthog.com/pricing](https://posthog.com/pricing).
-- Settings: `POSTHOG_PROJECT_API_KEY` turns on browser analytics and the consent banner; `POSTHOG_ENABLED=true` adds backend events and error tracking. `POSTHOG_HOST` is the ingestion host (default `https://eu.i.posthog.com`; a US project uses `https://us.i.posthog.com`). `POSTHOG_RELAY=true` relays EU PostHog through `PUBLIC_URL/ph-relay`, past adblockers; then set `POSTHOG_HOST=PUBLIC_URL/ph-relay`.
-- Without it: no analytics and no consent banner.
+- Settings: `POSTHOG_PROJECT_API_KEY` turns on browser analytics; `POSTHOG_ENABLED=true` adds backend events and error tracking. `POSTHOG_HOST` is the ingestion host (default `https://eu.i.posthog.com`; a US project uses `https://us.i.posthog.com`). `POSTHOG_RELAY=true` relays EU PostHog through `PUBLIC_URL/ph-relay`, past adblockers; then set `POSTHOG_HOST=PUBLIC_URL/ph-relay`.
+- Without it: no analytics.
 
 ```sh
 curl -s http://localhost:8080/api/v1/instance | grep -o '"analytics":{"key":"[^"]*"'
 ```
 
 **Check:** it prints `"analytics":{"key":"` and your project key.
+
+#### What analytics send, and the project settings
+
+The browser runs PostHog on every page load, with no banner. It keeps PostHog's state in memory, so it sets no cookie and writes nothing to local or session storage, and it never records sessions. It sends `$pageview` and `$pageleave`, clicks, errors in the page, and the events in `EVENTS` (`frontend/src/lib/analytics.ts`) that the frontend tracks. A signed-in person is identified by User ID alone. With `POSTHOG_ENABLED=true`, the backend sends `signed_up`, `positioning_saved`, `post_written`, `scheduled_post_created`, `scheduled_post_published`, `scheduled_post_failed`, `trial_started`, `subscription_paid` and `top_up_added`, keyed by User ID, and at X sign-in merges the browser's anonymous ID into the User so one person runs from the landing page to payment.
+
+This rests on legitimate interest, not consent, as long as your PostHog project matches it. In the project's settings:
+
+- Switch off session replay (Session replay: Record user sessions off). Pumpkit's pages already start PostHog with recording disabled; the project setting keeps it off for anything else that sends to the project.
+- Set IP data capture to discard client IP data (Project, General: IP data capture configuration). PostHog's GeoIP transformation runs before the IP is discarded, so events keep their country, region and city while `$ip` is never stored. Leave the GeoIP transformation on.
+
+Your own Privacy Policy states legitimate interest (art. 6(1)(f) GDPR) as the legal basis for analytics and server events, and how a User objects. Pumpkit's own Privacy Policy, in `frontend/src/features/legal/documents/`, is an example.
+
+#### Signup funnel
+
+`scripts/posthog_signup_funnel.py` creates a "Signup funnel" insight in your PostHog project, from a pageview of the landing page to a Subscription's first payment, and a "Signup funnel" dashboard holding it. It keeps events whose `env` matches the backend's `ENV` and counts a person who completes the steps in order within 30 days, over the last 90 days. Running it again updates both in place.
+
+It needs a [personal API key](https://posthog.com/docs/api/personal-api-keys) with the `insight:write` and `dashboard:write` scopes (a write scope includes the read one, which finding the existing insight and dashboard needs), and the project's numeric ID, shown in the PostHog app's URL (`/project/<ID>/`) and in its project settings. Run it from `backend/`, with `POSTHOG_UI_HOST` set to your PostHog app host (`https://us.posthog.com` for a US project):
+
+```sh
+cd backend
+POSTHOG_UI_HOST=https://eu.posthog.com POSTHOG_PROJECT_ID=12345 POSTHOG_PERSONAL_API_KEY=phx_... \
+  uv run python ../scripts/posthog_signup_funnel.py --env prod
+```
+
+**Check:** it prints the dashboard's URL, which opens the funnel in PostHog. A missing setting, a refused key, or a `POSTHOG_UI_HOST` that redirects or isn't a PostHog app host ends it with a message naming the setting.
 
 ## Add or change a setting
 
@@ -285,6 +310,35 @@ The mode applies to Subscriptions started after you set it. A Subscription keeps
 6. **Set the Operator details and replace the legal documents**, below, so Users accept your Terms at checkout.
 
 Use Stripe's test mode keys first, buy a Plan with a [test card](https://docs.stripe.com/testing), and check that the Plan card in Settings shows the Subscription.
+
+`BILLING_PURCHASES_PAUSED=true` temporarily stops normal Subscription, Top-up and arranged-paid-signup Checkout creation.
+Keep the Stripe credentials and `BILLING_PLAN_KEYS` configured: removing billing grants
+unrestricted access. The authenticated `/billing/me` response exposes `purchases_available`
+separately from ordinary eligibility (`may_subscribe`). A paused checkout returns HTTP 503
+with code `BILLING_PURCHASES_PAUSED` before contacting the provider. The Paywall, Top-up dialog and arranged-signup controls keep the
+offer and acceptance fields visible, disable purchasing and preserve entered acceptance
+when a stale page receives that response. They never retry a purchase automatically.
+Reads, webhooks, cancellation, payment recovery, existing access and previously authorized
+Subscription payments, including Subscribe now, continue under their existing rules.
+
+Accepted signup operations remain recoverable: reads find existing Checkouts and confirmed
+Subscriptions, and cancellation and expiry continue. Recovery waits before creating a missing
+Checkout while paused; it preserves the original offer and payment date.
+
+All three purchase paths enforce the pause, but this flag alone does not drain calls already
+dispatched to Stripe or invalidate existing Checkout links. Production seller activation and
+general purchase reopening still require the controlled verification purchase, Checkout drain
+and final provider verification in #499 (see ADR 0033).
+The flag defaults to `false`; restart the configured app processes after changing it.
+
+`BILLING_VERIFICATION_USER_ID` optionally selects one existing X-linked User by their exact
+immutable Pumpkit User ID while purchases are paused. Their authenticated
+`GET /api/v1/users/me` response supplies that ID. This permits only that User's normal
+purchase journey; eligibility, current Terms, Trial and Free access rules still apply. Email,
+handle and administrator status never confer the exception. Deletion and recreation do not
+transfer it to the new account. Clear this setting before unpausing, then restart every
+Checkout-creating process. The default is no exception.
+
 
 ### Replace the legal documents
 
@@ -382,6 +436,8 @@ curl -s http://localhost:8080/api/v1/health
 
 Before 1.0, an upgrade may need manual steps. Each release lists them under **Upgrade notes** in [`CHANGELOG.md`](../CHANGELOG.md).
 
+The one-time upgrade from pre-journal billing code to Checkout contract 3 has an additional [stop, full-pause and legacy-review sequence](checkout-drain.md#upgrade-notes). Stop old creators before migration 0069, and set the canonical full pause with no verification user before any upgraded creator starts. Follow that sequence before the ordinary restart below; later contract-3 upgrades do not require this bootstrap pause.
+
 1. Read every CHANGELOG section between your version and the new one, and follow its **Upgrade notes**. Your version is `PUMPKIT_VERSION` in `.env`; releases are listed on [GitHub](https://github.com/pumpkit-io/pumpkit/releases).
 2. [Back up](#backups-and-restore) the database and the Media.
 3. Set `PUMPKIT_VERSION` in `.env` to the new version, without the `v` (for example `PUMPKIT_VERSION=0.2.0`).
@@ -417,7 +473,7 @@ Before 1.0, an upgrade may need manual steps. Each release lists them under **Up
 
 Before starting this release, configure the required X credentials and exact callback, verify confirmed-email and publishing permissions, and preserve `FERNET_ENCRYPTION_KEY` plus the complete trial and coupon identity key rings with a matching database backup. Apply migrations through `0057`. Setup generates an initial trial ring only when absent; never generate a replacement for an existing database's ring. Retained eligibility and X claim records guard their own downgrades, so rollback may require a compatible backup.
 
-Legacy accounts are not automatically migrated, linked by email or deleted. Plan any deliberate clean reset through supported account-deletion and billing-settlement procedures before cutover; the operator's authorization for their test data does not authorize deletion on a self-hoster's instance. Never delete database rows to bypass pending billing or publishing guards. Ordinary account deletion preserves lifetime trial eligibility and the separate coupon claim retention. In-flight old X authorizations may need to be restarted after upgrading.
+Legacy accounts are not automatically migrated, linked by email or deleted. Plan any deliberate clean reset through supported account-deletion and billing-settlement procedures before cutover; the operator's authorization for their test data does not authorize deletion on a self-hoster's instance. Never delete database rows to bypass pending billing or publishing guards. Ordinary account deletion preserves lifetime trial eligibility and the separate coupon claim retention. Users can also delete their own account with Delete account in Settings, which cancels a running Stripe Subscription at once with no refund; `python -m pumpkit.account_deletion` stays for support requests and still refuses a Subscription that hasn't ended. In-flight old X authorizations may need to be restarted after upgrading.
 
 ### Building from source
 

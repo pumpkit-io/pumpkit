@@ -19,7 +19,9 @@ class StartedSignIn:
     code_verifier: str
 
 
-async def start(db: AsyncSession, *, now: datetime, return_to: Optional[str]) -> StartedSignIn:
+async def start(
+    db: AsyncSession, *, now: datetime, return_to: Optional[str], analytics_id: Optional[str]
+) -> StartedSignIn:
     await db.execute(delete(PendingXSignIn).where(PendingXSignIn.expires_at <= now))
     started = StartedSignIn(
         state="signin." + generate_token(32),
@@ -32,6 +34,7 @@ async def start(db: AsyncSession, *, now: datetime, return_to: Optional[str]) ->
             browser_secret_hash=hash_token(started.browser_secret),
             code_verifier_encrypted=encrypt(started.code_verifier),
             return_to=return_to,
+            analytics_id=analytics_id,
             created_at=now,
             expires_at=now + LIFETIME,
         )
@@ -44,6 +47,7 @@ async def start(db: AsyncSession, *, now: datetime, return_to: Optional[str]) ->
 class ConsumedSignIn:
     code_verifier: str
     return_to: Optional[str]
+    analytics_id: Optional[str]
 
 
 async def consume(
@@ -59,6 +63,7 @@ async def consume(
         .returning(
             PendingXSignIn.code_verifier_encrypted,
             PendingXSignIn.return_to,
+            PendingXSignIn.analytics_id,
             PendingXSignIn.expires_at,
         )
     )
@@ -66,4 +71,8 @@ async def consume(
     if row is None or as_utc(row.expires_at) <= now:
         return None
     verifier = decrypt(row.code_verifier_encrypted)
-    return ConsumedSignIn(code_verifier=verifier, return_to=row.return_to) if verifier else None
+    if not verifier:
+        return None
+    return ConsumedSignIn(
+        code_verifier=verifier, return_to=row.return_to, analytics_id=row.analytics_id
+    )

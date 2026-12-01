@@ -13,7 +13,6 @@ import { signedInRoutes } from './pages/signedInRoutes';
 import { SignedInHome } from './pages/SignedInHome';
 import { OnboardingProvider } from './features/onboarding/OnboardingProvider';
 import { ThemeProvider } from './features/theme/ThemeProvider';
-import { ConsentBanner } from './features/analyticsConsent/ConsentBanner';
 import { useInstance } from './features/instance/useInstance';
 import { LEGAL_DOCUMENTS } from './features/legal/documents';
 import { legalRoutes } from './features/legal/legalRoutes';
@@ -109,7 +108,6 @@ function App() {
             <PostHogPageviewTracker />
             <RobotsMetaController indexablePaths={INDEXABLE_PATHS} />
             <AppRoutes />
-            <ConsentBanner />
           </Router>
         </OnboardingProvider>
       </ThemeProvider>
