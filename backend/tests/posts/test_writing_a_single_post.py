@@ -581,6 +581,7 @@ X's spam classifiers label posts that ask for engagement, and a labeled post is 
 - Asking people to tag someone ("Tag a founder who…").
 - Asking people to copy the post's link or paste it somewhere.
 - Asking for likes, reposts or follows outright ("like and repost", "RT if…", "follow for more", "turn on notifications").
+- Asking people to bookmark or save the post ("Bookmark this for later", "Save this before you need it"). A post worth saving gets saved without the ask.
 - Trading something for engagement: a reply or comment keyword ("Reply 'guide' and I'll send it"), a giveaway, "everyone who replies gets…". A DM keyword is fine: it asks for a message, not a public reply.
 - Telling people to reply or comment ("drop it below", "comment your answer"). A specific question is fine; an instruction to answer it is not."""
 
@@ -670,8 +671,9 @@ async def test_the_cta_examples_drop_the_bookmark_ask_and_give_the_follow_reason
         '- "Thoughts?" -> "What\'s the one tool you\'d never drop from your stack?"\n'
         '- "Link below" -> "Repo\'s in the first reply. It\'s free."'
     ) in guide
-    assert "Bookmark this" not in guide
-    assert "Save this for" not in guide
+    outside_spam_asks = guide.replace(SPAM_ASKS, "")
+    assert "Bookmark this" not in outside_spam_asks
+    assert "Save this for" not in outside_spam_asks
 
 
 async def test_the_merge_removes_any_ask_x_labels_as_spam(client, ready, fake_llm):
@@ -693,12 +695,13 @@ async def test_the_humanizer_removes_share_tag_copy_link_and_reply_for_reward_as
     text = _system_text(humanizer)
     assert (
         "- The closer and the CTA: keep the one specific ask the post makes, if it makes one. "
-        "Remove an ask only if it is generic engagement bait or asks people to share, tag, copy "
-        "the link, or reply for a reward, and my feedback didn't ask for it."
+        'Remove an ask only if it is generic engagement bait or one the "Asks X labels as spam" '
+        "section below forbids, and my feedback didn't ask for it."
     ) in text
+    assert SPAM_ASKS in text
     assert (
-        "| Spam-labeled ask | Must fix | Asks to share, tag, copy the link, like/repost, or reply "
-        'for a reward. X labels these as spam. | "Send this to a founder who needs it" / '
+        "| Spam-labeled ask | Must fix | Asks to share, tag, copy the link, like, repost, follow, "
+        'bookmark or save, or reply for a reward. X labels these as spam. | "Send this to a founder who needs it" / '
         "\"Reply 'RAG' and I'll DM you the doc\" | Delete the ask, unless my feedback asked for "
         "it. A DM keyword is fine "
         "(\"DM me 'RAG' for the doc\"). |"
@@ -720,7 +723,7 @@ async def test_a_version_whose_cta_is_share_or_bookmark_still_validates(
 # Calm hooks, plain link pointers and no added mentions (ADR 0032)
 
 HOOK_EXAMPLES = (
-    '- curiosity_gap: "My RAG evals looked perfect for a month. The test set was in the index."',
+    '- curiosity_gap: "I figured out how to make RAG evals actually worth tracking."',
     '- contrarian: "Posting every day made my account worse. I post three times a week now."',
 )
 CURIOSITY_GAP_RULE = (
