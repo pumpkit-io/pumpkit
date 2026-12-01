@@ -41,7 +41,7 @@ async def test_intentional_http_exception_passes_through_uncaptured(
 
     assert response.status_code == 401
     assert response.json() == {"detail": "Refresh token missing"}
-    fake_posthog.capture_exception.assert_not_called()
+    assert fake_posthog.exceptions == []
 
 
 async def test_logout_without_session_succeeds(client, fake_posthog):
@@ -49,7 +49,7 @@ async def test_logout_without_session_succeeds(client, fake_posthog):
 
     assert response.status_code == 200
     assert response.json() == {"message": "Logged out successfully"}
-    fake_posthog.capture_exception.assert_not_called()
+    assert fake_posthog.exceptions == []
 
 
 async def test_unexpected_logout_failure_reaches_global_handler(
@@ -67,7 +67,7 @@ async def test_invalid_magic_link_redirects_to_the_sign_in_page(client, fake_pos
 
     assert response.status_code == 303
     assert response.headers["location"] == "http://localhost:5173/login?error=invalid_magic_link"
-    fake_posthog.capture_exception.assert_not_called()
+    assert fake_posthog.exceptions == []
 
 
 async def test_other_http_exception_on_magic_link_is_not_turned_into_a_redirect(
@@ -84,7 +84,7 @@ async def test_other_http_exception_on_magic_link_is_not_turned_into_a_redirect(
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Try again later"}
-    fake_posthog.capture_exception.assert_not_called()
+    assert fake_posthog.exceptions == []
 
 
 async def test_unexpected_magic_link_error_is_reported_and_lands_on_sign_in_failed(
@@ -105,9 +105,7 @@ async def test_unexpected_magic_link_error_is_reported_and_lands_on_sign_in_fail
     assert opened.status_code == 303
     assert opened.headers["location"] == "http://localhost:5173/login?error=sign_in_failed"
     assert "refresh_token" not in browser.cookies
-    fake_posthog.capture_exception.assert_called_once()
-    assert re.fullmatch(
-        r"[0-9a-f]{8}", fake_posthog.capture_exception.call_args.kwargs["properties"]["error_id"]
-    )
+    [reported] = fake_posthog.exceptions
+    assert re.fullmatch(r"[0-9a-f]{8}", reported.properties["error_id"])
     # The sign-in was rolled back: the User it created doesn't survive the failure.
     assert (await db.execute(select(func.count()).select_from(User))).scalar_one() == 0

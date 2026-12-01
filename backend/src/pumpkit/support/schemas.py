@@ -2,6 +2,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel
 
+from pumpkit.core.config import Environment
+
 SignInMethod = Literal["x"]
 
 
@@ -11,11 +13,13 @@ class OperatorDetails(BaseModel):
 
 
 class AnalyticsSettings(BaseModel):
-    """What the browser needs to start PostHog once a visitor gives Analytics consent (ADR 0009)."""
+    """What the browser needs to start PostHog, which it does on every page load (ADR 0034)."""
 
     key: str
     host: str
     ui_host: str
+    # Tagged on every browser event, so the funnel filters both sides on the same value.
+    env: Environment
 
 
 class InstanceResponse(BaseModel):

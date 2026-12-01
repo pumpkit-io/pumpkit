@@ -49,7 +49,18 @@ async def test_instance_with_posthog_carries_its_settings(client, posthog_on):
         "key": "phc_test",
         "host": "https://pumpkit.example/ph-relay",
         "ui_host": "https://eu.posthog.com",
+        "env": settings.ENV,
     }
+
+
+async def test_instance_hands_the_browser_the_env_backend_events_carry(
+    client, posthog_on, monkeypatch
+):
+    monkeypatch.setattr(settings, "ENV", "local")
+
+    response = await client.get("/api/v1/instance")
+
+    assert response.json()["analytics"]["env"] == "local"
 
 
 async def test_instance_answers_without_a_session(new_browser, posthog_off):

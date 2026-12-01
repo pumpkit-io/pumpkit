@@ -300,9 +300,16 @@ else
 fi
 
 # release.sh --dry-run, with a gh stub answering from $GH_PRS (tab-separated number, exempt, title) and $GH_FILES/<number> (the files a PR changed).
+# $GH_FAILS holds "<gh command> <count>" lines: that command fails with a 504 the next <count> times.
 mkdir "$work/ghfiles" "$work/relbin"
 cat >"$work/relbin/gh" <<'STUB'
 #!/bin/sh
+count=$(sed -n "s/^$1 $2 //p" "$GH_FAILS" 2>/dev/null)
+if [ "${count:-0}" -gt 0 ]; then
+  sed "s/^$1 $2 .*/$1 $2 $((count - 1))/" "$GH_FAILS" >"$GH_FAILS.new" && mv "$GH_FAILS.new" "$GH_FAILS"
+  echo 'non-200 OK status code: 504 Gateway Timeout body: "<!DOCTYPE html><title>Unicorn! &middot; GitHub</title>"' >&2
+  exit 1
+fi
 case "$1 $2" in
   "release view") echo 2026-10-12T00:00:00Z ;;
   "pr list") cat "$GH_PRS" ;;
@@ -310,7 +317,7 @@ case "$1 $2" in
 esac
 STUB
 chmod +x "$work/relbin/gh"
-export GH_PRS="$work/prs" GH_FILES="$work/ghfiles"
+export GH_PRS="$work/prs" GH_FILES="$work/ghfiles" GH_FAILS="$work/ghfails" RELEASE_POLL_SECONDS=0
 printf 'CHANGELOG.md\n' >"$work/ghfiles/7"
 printf 'backend/x.py\n' >"$work/ghfiles/8"
 printf '7\tfalse\tFix a thing\n' >"$GH_PRS"
@@ -389,6 +396,32 @@ else
   fail "expected a stop naming #8: status $status, $(cat "$out" "$err")"
 fi
 printf '7\tfalse\tFix a thing\n' >"$GH_PRS"
+
+release_repo "$work/u-fixed"
+printf 'pr list 2\npr view 2\n' >"$GH_FAILS"
+release_dry_run
+if [ "$status" -eq 0 ] && grep -q '#7 Fix a thing' "$out" && ! grep -q 'NO CHANGELOG ENTRY' "$out"; then
+  pass "release retries gh reads that fail twice with a 504"
+else
+  fail "expected the retries to get past two 504s: status $status, $(cat "$out" "$err")"
+fi
+
+printf 'pr list 3\n' >"$GH_FAILS"
+release_dry_run
+if [ "$status" -ne 0 ] && grep -q '^STOPPED: gh could not list the PRs merged since .*504 Gateway Timeout' "$err" && grep -q '^NEXT:' "$err" && ! grep -q 'Unicorn' "$err"; then
+  pass "release stops with STOPPED and NEXT when the merged-PR list fails three times"
+else
+  fail "expected a merged-PR list stop: status $status, $(cat "$out" "$err")"
+fi
+
+printf 'pr view 3\n' >"$GH_FAILS"
+release_dry_run
+if [ "$status" -ne 0 ] && grep -q '^STOPPED: gh could not read the files of PR #7' "$err" && ! grep -q 'NO CHANGELOG ENTRY' "$out"; then
+  pass "release stops, not blames the PR, when gh cannot read a PR's files"
+else
+  fail "expected a PR files stop: status $status, $(cat "$out" "$err")"
+fi
+rm -f "$GH_FAILS"
 
 printf '\n' >"$work/u-empty"
 release_repo "$work/u-empty"

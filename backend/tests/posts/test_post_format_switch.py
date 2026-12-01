@@ -183,7 +183,7 @@ async def test_a_failed_switch_records_the_format_it_was_asked_for(
     response = await _feedback(client, post_id, "expand it", "thread")
 
     assert response.status_code == 202, response.text
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     result = await db.execute(select(Post).options(selectinload(Post.attempts)))
     [post] = result.scalars()
     assert [(a.status, a.format) for a in post.attempts] == [
@@ -206,7 +206,7 @@ async def test_a_revised_thread_outside_the_part_bounds_fails_the_attempt(
     response = await _feedback(client, post_id, "shorter")
 
     assert response.status_code == 202, response.text
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     assert (await latest_version(client, post_id))["number"] == 1
     assert _calls(fake_llm, HUMANIZED_THREAD) == []
 

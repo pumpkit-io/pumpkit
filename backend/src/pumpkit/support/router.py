@@ -57,6 +57,7 @@ async def instance(request: Request) -> InstanceResponse:
             key=settings.POSTHOG_PROJECT_API_KEY or "",
             host=settings.POSTHOG_HOST,
             ui_host=settings.POSTHOG_UI_HOST,
+            env=settings.ENV,
         )
         if settings.is_posthog_configured()
         else None

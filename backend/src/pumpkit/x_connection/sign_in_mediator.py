@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pumpkit.auth.service import sessions, users
 from pumpkit.auth.sign_up_allowlist import EMAIL_NOT_ALLOWED, may_sign_in
+from pumpkit.core.analytics import posthog_client
 from pumpkit.core.config import settings
 from pumpkit.core.photos import PhotoFetcher
 from pumpkit.x_connection import service, sign_in_service
@@ -29,9 +30,16 @@ def _browser_cookie_name() -> str:
 
 
 async def start_sign_in(
-    db: AsyncSession, *, publisher: XPublisher, now: datetime, return_to: Optional[str]
+    db: AsyncSession,
+    *,
+    publisher: XPublisher,
+    now: datetime,
+    return_to: Optional[str],
+    analytics_id: Optional[str],
 ) -> JSONResponse:
-    started = await sign_in_service.start(db, now=now, return_to=return_to)
+    started = await sign_in_service.start(
+        db, now=now, return_to=return_to, analytics_id=analytics_id
+    )
     url = publisher.build_authorize_url(
         state=started.state,
         code_challenge=code_challenge_for(started.code_verifier),
@@ -91,13 +99,14 @@ async def complete_sign_in(
         return _failed("x_email_required")
     if not may_sign_in(account.confirmed_email):
         return _failed(EMAIL_NOT_ALLOWED, status_code=403)
-    user = await users.resolve_user_by_x_id(
+    resolved = await users.resolve_user_by_x_id(
         db,
         x_user_id=account.user_id,
         handle=account.handle,
         email=account.confirmed_email,
         display_name=account.display_name,
     )
+    user = resolved.user
     owner = await service.get_connection_by_x_user_id(db, x_user_id=account.user_id)
     if owner is not None and owner.user_id != user.id:
         await db.rollback()
@@ -115,9 +124,17 @@ async def complete_sign_in(
         await db.rollback()
         return _failed("x_account_unavailable", status_code=409)
     await db.commit()
+    _report_sign_in(user_id=user.id, created=resolved.created, analytics_id=attempt.analytics_id)
     response = issued.as_json_response()
     _clear_browser_cookie(response)
     return response
+
+
+def _report_sign_in(*, user_id: str, created: bool, analytics_id: Optional[str]) -> None:
+    if analytics_id is not None:
+        posthog_client.merge(analytics_id, user_id)
+    if created:
+        posthog_client.capture("signed_up", distinct_id=user_id, properties={"method": "x"})
 
 
 def _failed(code: str, *, status_code: int = 400) -> JSONResponse:

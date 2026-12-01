@@ -85,7 +85,7 @@ skip-magic-trailing-comma = false
 line-ending = "auto"
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "../scripts/posthog_signup_funnel.py"]
 typeCheckingMode = "standard"
 pythonVersion = "3.13"
 
@@ -202,6 +202,12 @@ protected_modules = [
     "pumpkit.scheduling.tools",
 ]
 allowed_importers = ["pumpkit.mcp_server"]
+
+[[tool.importlinter.contracts]]
+name = "Only pumpkit.main imports pumpkit.account_deletion_router"
+type = "protected"
+protected_modules = ["pumpkit.account_deletion_router"]
+allowed_importers = ["pumpkit.main"]
 
 [[tool.importlinter.contracts]]
 name = "Only pumpkit.main imports pumpkit.mcp_server"

@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useInstance } from '@/features/instance/useInstance';
 import { track } from '@/lib/analytics';
-import { identifyUser } from '@/lib/analyticsConsent';
 import { useProfile, useProfileMutator } from '@/pages/layout/ProfileContext';
 import { errorMessage } from '@/services/apiErrors';
 import { userService, type UserProfile } from '@/services/userService';
@@ -75,12 +74,6 @@ export function ProfileCard() {
         lastName: form.lastName.trim() || null,
       });
       setProfile(next);
-      // Update the PostHog person now rather than at the next browser session.
-      identifyUser(next.id, {
-        email: next.email,
-        first_name: next.firstName,
-        last_name: next.lastName,
-      });
       track('account_profile_saved', { fields_changed: changed });
       setSaved(true);
     } catch (e) {

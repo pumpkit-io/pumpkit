@@ -309,7 +309,7 @@ async def test_when_every_sketch_fails_the_attempt_fails_and_uses_no_generation(
     response = await _write(client, fake_llm)
 
     assert (await written_post(client, response))["writing_state"] == "not_written"
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     assert _calls(fake_llm, MERGED_SKETCH) == []
     attempt = await _version(db)
     assert (attempt.status, attempt.parts) == ("failed", None)
@@ -325,7 +325,7 @@ async def test_a_merged_sketch_blank_after_the_scrub_fails_the_attempt_before_th
     response = await _write(client, fake_llm)
 
     assert (await written_post(client, response))["writing_state"] == "not_written"
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     assert _calls(fake_llm, HUMANIZED_POST) == []
     attempt = await _version(db)
     assert attempt.status == "failed"
@@ -341,7 +341,7 @@ async def test_a_failed_humanizer_call_fails_the_attempt_and_uses_no_generation(
     response = await client.post(BRIEFS, json={"brief": BRIEF})
 
     assert (await written_post(client, response))["writing_state"] == "not_written"
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     assert (await _version(db)).status == "failed"
     assert await _generations_used(client) == 0
 

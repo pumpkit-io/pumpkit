@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { session, signInPath, SIGN_IN_ERROR, isSignInErrorCode } from '@/lib/session';
+import { XLogo } from '@/components/XLogo';
 import { returnTo } from '@/lib/returnTo';
 import { errorMessage } from '@/services/apiErrors';
+import { positioningService } from '@/services/positioningService';
 import { xSignInService } from '@/services/xSignInService';
 
 export function XSignInCallback() {
@@ -24,6 +26,8 @@ export function XSignInCallback() {
       .complete({ state, code: params.get('code'), error: params.get('error') })
       .then(({ accessToken, expiresAt }) => {
         const result = session.startFromCredentials(accessToken, expiresAt);
+        // The Persona step starts the draft itself if this one is lost.
+        if (result.ok) void positioningService.startDraft().catch(() => undefined);
         navigate(result.ok ? (returnTo.take() ?? '/new') : signInPath(SIGN_IN_ERROR.signInFailed), {
           replace: true,
         });
@@ -39,7 +43,7 @@ export function XSignInCallback() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
       <p role="status" className="text-sm text-muted-foreground">
-        Signing you in with X…
+        Signing you in with <XLogo />…
       </p>
     </div>
   );
