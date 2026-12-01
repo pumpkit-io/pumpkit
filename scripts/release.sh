@@ -19,6 +19,22 @@ step() {
   printf '\n==> %s\n' "$*"
 }
 
+# Usage: gh_read GH_ARGS... Runs a read-only gh command up to three times, a poll apart, so a passing GitHub error such
+# as a 504 does not stop the run. Keeps gh's stderr out of the output; gh_error prints the last one without the HTML
+# page GitHub sends with a 5xx.
+gh_read() {
+  tries=1
+  until gh "$@" 2>"$work/gh-err"; do
+    [ "$tries" -lt 3 ] || return 1
+    tries=$((tries + 1))
+    sleep "$poll"
+  done
+}
+
+gh_error() {
+  tr '\r\n' '  ' <"$work/gh-err" | sed 's/ body: .*//' | cut -c 1-200
+}
+
 review_status() {
   gh api "repos/$repo/commits/$head/statuses" -q '[.[] | select(.context == "review")][0].state // ""'
 }
@@ -132,19 +148,25 @@ if [ -n "$latest" ] && [ -z "$(git ls-remote --tags origin "refs/tags/v$latest")
 fi
 
 step "Merged PRs since the last release"
-published=$(gh release view --json publishedAt -q .publishedAt 2>/dev/null || true)
+published=$(gh_read release view --json publishedAt -q .publishedAt) ||
+  stop "gh could not read the latest release, three times: $(gh_error)" "Run gh auth status, and check https://www.githubstatus.com; then run it again."
 [ -n "$published" ] ||
   stop "gh found no published release to count PRs from" "Run gh auth status, and check gh release list."
-gh pr list --state merged --base main --limit 200 --json number,title,labels \
+gh_read pr list --state merged --base main --limit 200 --json number,title,labels \
   --search "merged:>$published" \
-  -q '.[] | select(.title | startswith("Release ") | not) | "\(.number)\t\([.labels[].name] | index("no-changelog") != null)\t\(.title)"' >"$work/prs"
+  -q '.[] | select(.title | startswith("Release ") | not) | "\(.number)\t\([.labels[].name] | index("no-changelog") != null)\t\(.title)"' >"$work/prs" ||
+  stop "gh could not list the PRs merged since $published, three times: $(gh_error)" "Check https://www.githubstatus.com, then run it again."
 
 missing=
 while IFS="$(printf '\t')" read -r number exempt title; do
   [ -n "$number" ] || continue
   if [ "$exempt" = true ]; then
     printf '#%s %s (no-changelog)\n' "$number" "$title"
-  elif gh pr view "$number" --json files -q '.files[].path' | grep -qx CHANGELOG.md; then
+  elif {
+    gh_read pr view "$number" --json files -q '.files[].path' >"$work/files" ||
+      stop "gh could not read the files of PR #$number, three times: $(gh_error)" "Check https://www.githubstatus.com, then run it again."
+    grep -qx CHANGELOG.md "$work/files"
+  }; then
     printf '#%s %s\n' "$number" "$title"
   else
     printf '#%s %s (NO CHANGELOG ENTRY)\n' "$number" "$title"

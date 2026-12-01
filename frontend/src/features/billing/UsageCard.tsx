@@ -8,7 +8,7 @@ import { BuyTopUpButton } from './BuyTopUp';
 import { generationsAndXPosts } from './counts';
 import { SubscribeNowButton } from './SubscribeNow';
 import { allowanceDay, isLow, resetsLine } from './usage';
-import { useUsage } from './useUsage';
+import type { UsageState } from './useUsage';
 import { useOpenPortal } from './useOpenPortal';
 
 /** The count left, then what it counts: "382 generations left", or out of the Trial's limit. */
@@ -104,7 +104,7 @@ function UsageDetails({
   allowance: AllowanceUsage;
   onSubscriptionSettled: () => void;
 }) {
-  const { openPortal, error } = useOpenPortal();
+  const { openPortal, error, isOpeningPortal } = useOpenPortal();
   const {
     trial,
     generations,
@@ -161,10 +161,12 @@ function UsageDetails({
       {wayOut === 'update_payment' && (
         <button
           type="button"
+          disabled={isOpeningPortal}
+          aria-busy={isOpeningPortal}
           onClick={() => void openPortal()}
           className="rounded-sm font-sans text-sm text-foreground underline underline-offset-4 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          Update your payment method to buy a top-up
+          {isOpeningPortal ? 'Opening billing…' : 'Update your payment method to buy a top-up'}
         </button>
       )}
     </div>
@@ -207,8 +209,13 @@ function useReloadAfterTopUp(topUpBought: boolean, reload: () => void) {
  * What a Subscribed User has left of their Allowance this period, counted in what is left with a
  * bar under each count. Renders nothing where there is no Allowance.
  */
-export function UsageCard({ topUpBought = false }: { topUpBought?: boolean }) {
-  const { usage, failed, reload } = useUsage();
+export function UsageCard({
+  state: { usage, failed, reload },
+  topUpBought = false,
+}: {
+  state: UsageState;
+  topUpBought?: boolean;
+}) {
   useReloadAfterTopUp(topUpBought, reload);
 
   if (usage && !usage.allowance) return null;

@@ -5,12 +5,10 @@ tool shares (ADR 0012).
 
 from datetime import datetime, timedelta
 from typing import Optional
-from unittest.mock import MagicMock
 
 from sqlalchemy import delete
 
 from pumpkit.billing.models import Subscription
-from pumpkit.core.analytics import posthog_client
 from tests.conftest import FIXED_NOW
 from tests.mcp_client import MCP, McpClient, error_text
 from tests.positioning.positioning import TEXT as POSITIONING
@@ -249,19 +247,17 @@ async def test_read_only_tools_allow_60_calls_a_minute(subscribed, mcp):
     assert "retry_at" in result["structuredContent"]
 
 
-async def test_tool_calls_capture_no_product_events(subscribed, mcp, monkeypatch):
-    capture, identify = MagicMock(), MagicMock()
-    monkeypatch.setattr(posthog_client, "capture", capture)
-    monkeypatch.setattr(posthog_client, "identify", identify)
-
+async def test_tool_calls_capture_only_the_product_events_their_areas_send(
+    subscribed, mcp, fake_posthog
+):
     await mcp.initialize()
     await mcp.list_tools()
     await mcp.call_tool("set_positioning", text=POSITIONING)
     await mcp.call_tool("get_positioning")
     await mcp.call_tool("get_usage")
 
-    capture.assert_not_called()
-    identify.assert_not_called()
+    assert [capture.event for capture in fake_posthog.captures] == ["positioning_saved"]
+    assert fake_posthog.identifies == []
 
 
 async def test_an_unexpected_error_is_reported_and_answered_without_its_details(
@@ -276,6 +272,6 @@ async def test_an_unexpected_error_is_reported_and_answered_without_its_details(
         "Something went wrong. Please try again later or contact us for support."
     )
     error_id = result["structuredContent"]["error_id"]
-    fake_posthog.capture_exception.assert_called_once()
-    properties = fake_posthog.capture_exception.call_args.kwargs["properties"]
+    assert len(fake_posthog.exceptions) == 1
+    properties = fake_posthog.exceptions[-1].properties
     assert properties == {"error_id": error_id, "path": MCP, "method": "POST"}

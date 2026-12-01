@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '../fixtures';
 import { runSeedScript } from '../backend';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -13,7 +13,6 @@ async function seedUsage(page: Page, scenario: 'paid' | 'limit' | 'trial' = 'pai
       'pumpkit:session',
       JSON.stringify({ accessToken, expiresAt: '2099-01-01T00:00:00.000Z' }),
     );
-    localStorage.setItem('pumpkit:analytics-consent', JSON.stringify('denied'));
   }, token);
   return postId;
 }

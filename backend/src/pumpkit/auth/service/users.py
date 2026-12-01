@@ -210,9 +210,15 @@ async def delete_account(db: AsyncSession, user: User) -> None:
     await db.flush()
 
 
+@dataclass(frozen=True)
+class ResolvedXUser:
+    user: User
+    created: bool
+
+
 async def resolve_user_by_x_id(
     db: AsyncSession, *, x_user_id: str, handle: str, email: str, display_name: Optional[str]
-) -> User:
+) -> ResolvedXUser:
     query = (
         select(User)
         .where(User.x_user_id == x_user_id)
@@ -220,6 +226,7 @@ async def resolve_user_by_x_id(
         .execution_options(populate_existing=True)
     )
     user = await db.scalar(query)
+    created = False
     if user is None:
         try:
             async with db.begin_nested():
@@ -228,6 +235,7 @@ async def resolve_user_by_x_id(
                 )
                 user.x_user_id = x_user_id
                 await db.flush()
+            created = True
         except IntegrityError:
             # The stable-ID constraint elects one creator; a competing sign-in uses its account.
             user = await db.scalar(query)
@@ -236,4 +244,4 @@ async def resolve_user_by_x_id(
     user.email = email.strip().lower()
     user.x_handle = handle
     await db.flush()
-    return user
+    return ResolvedXUser(user=user, created=created)

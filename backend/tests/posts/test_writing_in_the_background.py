@@ -97,6 +97,26 @@ async def test_the_version_becomes_the_text_once_the_task_ends(
     assert [version["number"] for version in post["versions"]] == [1]
 
 
+async def test_a_written_first_version_sends_post_written_with_its_format_and_parts(
+    client, user, ready, fake_llm, background_tasks, fake_posthog
+):
+    await _start(client, fake_llm)
+
+    await background_tasks.wait()
+
+    [written] = fake_posthog.events("post_written")
+    assert written.distinct_id == user.id
+    assert written.properties == {"format": "post", "part_count": 1}
+
+
+async def test_a_post_still_being_written_has_sent_no_post_written(
+    client, ready, fake_llm, background_tasks, held, fake_posthog
+):
+    await _start(client, fake_llm)
+
+    assert fake_posthog.events("post_written") == []
+
+
 async def test_a_post_being_written_is_not_a_draft_and_is_not_listed(
     client, ready, fake_llm, background_tasks, held
 ):
@@ -136,7 +156,8 @@ async def test_a_failed_write_charges_nothing_and_shows_the_post_not_written(
     assert post["status"] is None
     assert post["text"] is None
     assert await _generations_used(client) == 0
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
+    assert fake_posthog.events("post_written") == []
 
 
 async def test_a_write_older_than_the_timeout_shows_the_post_not_written(
@@ -151,7 +172,7 @@ async def test_a_write_older_than_the_timeout_shows_the_post_not_written(
 
 
 async def test_a_write_that_ends_after_the_timeout_records_nothing(
-    client, ready, fake_llm, background_tasks, held, clock
+    client, ready, fake_llm, background_tasks, held, clock, fake_posthog
 ):
     post_id = await _start(client, fake_llm)
     clock.advance(WRITING_TIMEOUT)
@@ -163,6 +184,7 @@ async def test_a_write_that_ends_after_the_timeout_records_nothing(
     assert post["writing_state"] == "not_written"
     assert post["text"] is None
     assert await _generations_used(client) == 0
+    assert fake_posthog.events("post_written") == []
 
 
 async def test_retry_writes_the_post_again_from_its_plan_without_planning(
@@ -290,3 +312,14 @@ async def test_feedback_waits_for_the_first_version(
     assert response.json()["detail"] == (
         "Pumpkit is still writing this post's first version. Give feedback once it's written."
     )
+
+
+async def test_with_posthog_disabled_a_written_post_hands_nothing_to_posthog(
+    client, ready, fake_llm, background_tasks, posthog_sdk_calls
+):
+    post_id = await _start(client, fake_llm)
+
+    await background_tasks.wait()
+
+    assert (await _post(client, post_id))["versions"] != []
+    assert posthog_sdk_calls == []

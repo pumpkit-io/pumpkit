@@ -2,7 +2,7 @@
 
 Pumpkit is its own OAuth authorization server for its MCP endpoint, which stays the protected resource on the same origin. A User pastes `PUBLIC_URL/api/v1/mcp` into an AI app, signs in to Pumpkit in the browser and clicks Allow. OAuth access tokens become the only credential the endpoint accepts, and API keys are removed: the model, the table, the Settings card, the docs and the glossary entry. This supersedes the API key decision of ADR 0012, which listed OAuth as an option for later. The MCP endpoint, its tools and their access rules stay as ADR 0012 set them. ChatGPT cannot send an API key at all, claude.ai can only send a fixed header that a User must copy in by hand, and two credentials for one endpoint would double the auth code to secure and test.
 
-A Connected app is never a Sign-in method and never opens a Session, so ADR 0023 applies: the User signs in with X, and Connected app OAuth only lets an app act for them. X sign-in and app consent are distinct authorizations. MCP calls still send no product events (ADR 0009). The consent page's own events are ordinary browser events behind Analytics consent.
+A Connected app is never a Sign-in method and never opens a Session, so ADR 0023 applies: the User signs in with X, and Connected app OAuth only lets an app act for them. X sign-in and app consent are distinct authorizations. MCP calls still send no product events (ADR 0009). The consent page's own events are ordinary browser events behind Analytics consent. (Superseded by ADR 0034: there is no Analytics consent, and the backend sends product events for MCP calls too.)
 
 ## Decisions
 

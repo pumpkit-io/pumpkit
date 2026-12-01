@@ -1,7 +1,7 @@
 import asyncio
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
+from typing import Callable, Optional
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -52,7 +52,7 @@ from pumpkit.posts.schemas import MEDIA_RATE, IdeaResponse, MediaResponse, TextR
 from pumpkit.posts.writing.post_writing import revise_version
 from pumpkit.posts.writing.versions import WrittenVersion
 from pumpkit.posts.writing_state import is_writing, writing_state
-from pumpkit.scheduling import communities, reach_warnings, rules, service, top_up_charges
+from pumpkit.scheduling import communities, publish, reach_warnings, rules, service, top_up_charges
 from pumpkit.scheduling.communities import Community, Destination
 from pumpkit.scheduling.models import (
     FAILED,
@@ -415,8 +415,12 @@ async def create_scheduled_post(
             now=now,
             clock=clock,
             photo_fetcher=photo_fetcher,
+            # Captured before X is called, so PostHog sees it before the publish's outcome.
+            on_committed=lambda: publish.capture_created(scheduled_post, post_now=True),
         )
     await db.commit()
+    # Also a Post now handed to the publisher, which publishes it on its next pass.
+    publish.capture_created(scheduled_post, post_now=new.publish_now)
     return saved_response(scheduled_post, now=now)
 
 
@@ -490,6 +494,7 @@ async def _post_now(
     now: datetime,
     clock: Clock,
     photo_fetcher: Optional[PhotoFetcher] = None,
+    on_committed: Optional[Callable[[], None]] = None,
 ) -> ScheduledPostSavedResponse:
     # No commit here: publishing commits the new row along with its claim.
     await publish_scheduled_post(
@@ -500,6 +505,7 @@ async def _post_now(
         now=now,
         clock=clock,
         photo_fetcher=photo_fetcher,
+        on_committed=on_committed,
     )
     published = await service.get_existing(db, scheduled_post_id=scheduled_post_id)
     return saved_response(published, now=clock())

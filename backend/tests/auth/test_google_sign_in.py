@@ -103,7 +103,7 @@ async def test_a_failed_google_code_exchange_lands_on_the_sign_in_page_with_sign
     assert landed.headers["location"] == SIGN_IN_FAILED
     assert "refresh_token" not in browser.cookies
     # An expected failure is not an error to report.
-    fake_posthog.capture_exception.assert_not_called()
+    assert fake_posthog.exceptions == []
 
 
 async def test_a_cancelled_google_consent_lands_on_the_sign_in_page_with_sign_in_failed(
@@ -167,7 +167,7 @@ async def test_a_failure_before_the_session_starts_is_reported_and_leaves_no_par
     assert landed.status_code == 303
     assert landed.headers["location"] == SIGN_IN_FAILED
     assert "refresh_token" not in browser.cookies
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
     # The User and Google identity were created in the same transaction: both rolled back.
     assert (await db.execute(select(func.count()).select_from(User))).scalar_one() == 0
     assert (await db.execute(select(func.count()).select_from(GoogleIdentity))).scalar_one() == 0

@@ -5,8 +5,8 @@ import { ThemeProvider } from './ThemeProvider';
 import { useTheme } from './useTheme';
 import { storage } from '@/lib/storage';
 
-vi.mock('@/lib/analyticsConsent', () => ({ registerSuperProperties: vi.fn() }));
-import { registerSuperProperties } from '@/lib/analyticsConsent';
+vi.mock('@/lib/analyticsClient', () => ({ registerSuperProperties: vi.fn() }));
+import { registerSuperProperties } from '@/lib/analyticsClient';
 
 function wrapper({ children }: { children: ReactNode }) {
   return <ThemeProvider>{children}</ThemeProvider>;
