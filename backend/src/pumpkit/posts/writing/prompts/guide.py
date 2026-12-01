@@ -85,7 +85,7 @@ Combine two or three of these into one or two sentences. The examples show the s
 
 - bold_claim: "Copywriting is the most underrated skill on X."
 - callout: "If you're a founder with under 1K followers, read this."
-- curiosity_gap: "My RAG evals looked perfect for a month. The test set was in the index."
+- curiosity_gap: "I figured out how to make RAG evals actually worth tracking."
 - clear_outcome: "How to write posts like the top 1%."
 - contrarian: "Posting every day made my account worse. I post three times a week now."
 - story: "It took me 8 years to realize this..."
@@ -171,6 +171,7 @@ X's spam classifiers label posts that ask for engagement, and a labeled post is 
 - Asking people to tag someone ("Tag a founder who…").
 - Asking people to copy the post's link or paste it somewhere.
 - Asking for likes, reposts or follows outright ("like and repost", "RT if…", "follow for more", "turn on notifications").
+- Asking people to bookmark or save the post ("Bookmark this for later", "Save this before you need it"). A post worth saving gets saved without the ask.
 - Trading something for engagement: a reply or comment keyword ("Reply 'guide' and I'll send it"), a giveaway, "everyone who replies gets…". A DM keyword is fine: it asks for a message, not a public reply.
 - Telling people to reply or comment ("drop it below", "comment your answer"). A specific question is fine; an instruction to answer it is not."""
 

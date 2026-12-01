@@ -737,9 +737,10 @@ async def test_every_thread_call_learns_the_asks_x_labels_as_spam(client, ready,
     for prompt in humanizers:
         assert (
             "Keep the one specific ask the thread makes, if it makes one. Remove an ask only if "
-            "it is generic engagement bait or asks people to share, tag, copy the link, or reply "
-            "for a reward, and my feedback didn't ask for it."
+            'it is generic engagement bait or one the "Asks X labels as spam" section below '
+            "forbids, and my feedback didn't ask for it."
         ) in prompt
+        assert "## Asks X labels as spam" in prompt
         assert "| Spam-labeled ask | Must fix |" in prompt
 
 
@@ -812,8 +813,10 @@ async def test_the_thread_cta_examples_drop_the_bookmark_ask_and_give_the_follow
             '- "Thoughts?" -> "What\'s the one tool you\'d never drop from your stack?"\n'
             '- "Link below" -> '
         ) in guide
-        assert "Bookmark this" not in guide
-        assert "Save this for" not in guide
+        spam_asks = guide.index("## Asks X labels as spam")
+        outside_spam_asks = guide[:spam_asks] + guide[guide.index("For this post:", spam_asks) :]
+        assert "Bookmark this" not in outside_spam_asks
+        assert "Save this for" not in outside_spam_asks
 
 
 @pytest.mark.parametrize("cta_type", ["share", "bookmark"])
@@ -838,7 +841,7 @@ async def test_the_thread_revision_humanizer_keeps_an_ask_x_labels_as_spam_the_f
     [humanizer] = _calls(fake_llm, HUMANIZED_THREAD)
     text = _system_text(humanizer)
     assert "| Delete the ask, unless my feedback asked for it. A DM keyword is fine" in text
-    assert "or reply for a reward, and my feedback didn't ask for it." in text
+    assert "section below forbids, and my feedback didn't ask for it." in text
     assert {
         "role": "user",
         "content": "This is my latest feedback on that thread. The thread below already "
@@ -988,8 +991,7 @@ async def test_a_threads_hooks_name_their_topic_and_stay_calm(client, ready, fak
 
     for guide in _guides(fake_llm):
         assert (
-            '- curiosity_gap: "My RAG evals looked perfect for a month. The test set was in the '
-            'index."'
+            '- curiosity_gap: "I figured out how to make RAG evals actually worth tracking."'
         ) in guide
         assert (
             '- contrarian: "Posting every day made my account worse. I post three times a week '

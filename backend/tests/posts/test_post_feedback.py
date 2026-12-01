@@ -309,9 +309,10 @@ async def test_the_revise_and_revision_humanizer_calls_learn_the_asks_x_labels_a
     humanizer = _system_text(_calls(fake_llm, HUMANIZED_POST)[0])
     assert "| Spam-labeled ask | Must fix |" in humanizer
     assert (
-        "Remove an ask only if it is generic engagement bait or asks people to share, tag, copy "
-        "the link, or reply for a reward, and my feedback didn't ask for it."
+        'Remove an ask only if it is generic engagement bait or one the "Asks X labels as spam" '
+        "section below forbids, and my feedback didn't ask for it."
     ) in humanizer
+    assert '- Asking people to tag someone ("Tag a founder who…").' in humanizer
 
 
 async def test_the_revision_humanizer_keeps_an_ask_x_labels_as_spam_the_feedback_asked_for(
@@ -328,7 +329,7 @@ async def test_the_revision_humanizer_keeps_an_ask_x_labels_as_spam_the_feedback
         "| Delete the ask, unless my feedback asked for it. A DM keyword is fine "
         "(\"DM me 'RAG' for the doc\"). |"
     ) in text
-    assert "or reply for a reward, and my feedback didn't ask for it." in text
+    assert "section below forbids, and my feedback didn't ask for it." in text
     assert {"role": "user", "content": _latest_feedback(feedback)} in humanizer.messages
 
 
