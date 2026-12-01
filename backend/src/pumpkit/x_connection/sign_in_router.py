@@ -25,7 +25,11 @@ async def start_x_sign_in(
     clock: Clock = Depends(get_clock),
 ) -> JSONResponse:
     return await sign_in_mediator.start_sign_in(
-        db, publisher=publisher, now=clock(), return_to=query.return_to
+        db,
+        publisher=publisher,
+        now=clock(),
+        return_to=query.return_to,
+        analytics_id=query.analytics_id,
     )
 
 

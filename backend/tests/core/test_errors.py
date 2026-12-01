@@ -1,7 +1,6 @@
 import logging
 import re
 from datetime import datetime, timedelta, timezone
-from unittest.mock import MagicMock
 
 import pytest
 from fastapi import FastAPI
@@ -106,12 +105,12 @@ async def test_main_app_answers_each_error_with_its_status_and_body(
         match = ERROR_ID.search(response.content)
         assert match
         assert response.content == body % match.group(1)
-        fake_posthog.capture_exception.assert_called_once()
-        properties = fake_posthog.capture_exception.call_args.kwargs["properties"]
+        [reported] = fake_posthog.exceptions
+        properties = reported.properties
         assert properties["error_id"] == match.group(1).decode()
     else:
         assert response.content == body
-        fake_posthog.capture_exception.assert_not_called()
+        assert fake_posthog.exceptions == []
 
 
 async def test_main_app_answers_retry_later_with_429_and_retry_after(
@@ -130,7 +129,7 @@ async def test_main_app_answers_retry_later_with_429_and_retry_after(
         b'{"detail":"Too many Versions. Try again later.","retry_at":"2026-01-01T12:01:30.200000Z"}'
     )
     assert response.headers["retry-after"] == "91"
-    fake_posthog.capture_exception.assert_not_called()
+    assert fake_posthog.exceptions == []
 
 
 async def test_a_refusal_with_a_fix_page_answers_with_its_web_app_url(
@@ -145,7 +144,7 @@ async def test_a_refusal_with_a_fix_page_answers_with_its_web_app_url(
         "detail": "Connect your X account first.",
         "url": "http://localhost:5173/scheduled",
     }
-    fake_posthog.capture_exception.assert_not_called()
+    assert fake_posthog.exceptions == []
 
 
 class _ClosedForMaintenanceError(AppError):
@@ -169,13 +168,10 @@ async def test_a_new_app_error_is_answered_without_registering_a_handler(
         match.group(1)
     )
     assert response.headers["retry-after"] == "600"
-    fake_posthog.capture_exception.assert_called_once()
+    assert len(fake_posthog.exceptions) == 1
 
 
-async def test_billing_provider_error_returns_502_with_error_id(monkeypatch):
-    fake_posthog = MagicMock()
-    monkeypatch.setattr(errors_module, "posthog_client", fake_posthog)
-
+async def test_billing_provider_error_returns_502_with_error_id(fake_posthog):
     test_app = FastAPI()
     errors_module.register_exception_handlers(test_app)
 
@@ -191,14 +187,12 @@ async def test_billing_provider_error_returns_502_with_error_id(monkeypatch):
     body = response.json()
     assert re.fullmatch(r"[0-9a-f]{8}", body["error_id"])
     assert "sk_live_secret" not in response.text
-    _, kwargs = fake_posthog.capture_exception.call_args
-    assert kwargs["properties"]["error_id"] == body["error_id"]
+    [reported] = fake_posthog.exceptions
+    properties = reported.properties
+    assert properties["error_id"] == body["error_id"]
 
 
-async def test_unhandled_exception_returns_500_with_error_id(monkeypatch):
-    fake_posthog = MagicMock()
-    monkeypatch.setattr(errors_module, "posthog_client", fake_posthog)
-
+async def test_unhandled_exception_returns_500_with_error_id(fake_posthog):
     test_app = FastAPI()
     errors_module.register_exception_handlers(test_app)
 
@@ -214,15 +208,13 @@ async def test_unhandled_exception_returns_500_with_error_id(monkeypatch):
     body = response.json()
     assert re.fullmatch(r"[0-9a-f]{8}", body["error_id"])
     assert "kaboom" not in response.text
-    fake_posthog.capture_exception.assert_called_once()
-    _, kwargs = fake_posthog.capture_exception.call_args
-    assert kwargs["properties"]["error_id"] == body["error_id"]
-    assert kwargs["properties"]["path"] == "/boom"
+    [reported] = fake_posthog.exceptions
+    properties = reported.properties
+    assert properties["error_id"] == body["error_id"]
+    assert properties["path"] == "/boom"
 
 
-async def test_exception_log_redacts_credentials(monkeypatch, caplog):
-    monkeypatch.setattr(errors_module, "posthog_client", MagicMock())
-
+async def test_exception_log_redacts_credentials(fake_posthog, caplog):
     test_app = FastAPI()
     errors_module.register_exception_handlers(test_app)
 
@@ -253,10 +245,7 @@ async def test_exception_log_redacts_credentials(monkeypatch, caplog):
         assert record.query_params["page"] == "2"
 
 
-async def test_exception_reports_redact_a_token_in_the_path(monkeypatch, caplog):
-    fake_posthog = MagicMock()
-    monkeypatch.setattr(errors_module, "posthog_client", fake_posthog)
-
+async def test_exception_reports_redact_a_token_in_the_path(fake_posthog, caplog):
     test_app = FastAPI()
     errors_module.register_exception_handlers(test_app)
 
@@ -274,5 +263,6 @@ async def test_exception_reports_redact_a_token_in_the_path(monkeypatch, caplog)
     assert "supersecret" not in record.getMessage() + repr(record.__dict__)
     assert record.path == "/uploads/[redacted]/parts/2"
     assert record.path_params == {"token": "[redacted]", "part": "2"}
-    _, kwargs = fake_posthog.capture_exception.call_args
-    assert kwargs["properties"]["path"] == "/uploads/[redacted]/parts/2"
+    [reported] = fake_posthog.exceptions
+    properties = reported.properties
+    assert properties["path"] == "/uploads/[redacted]/parts/2"

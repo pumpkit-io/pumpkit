@@ -12,7 +12,7 @@ from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pumpkit.billing import trial_eligibility
+from pumpkit.billing import subscription_events, trial_eligibility
 from pumpkit.billing.allowance import (
     Allowance,
     AllowanceUsedUp,
@@ -33,7 +33,7 @@ from pumpkit.billing.models import (
     TopUp,
     TopUpCharge,
 )
-from pumpkit.billing.subscription_status import SubscriptionStatus
+from pumpkit.billing.subscription_status import ENDED_STATUSES, SubscriptionStatus
 from pumpkit.billing.top_ups import TopUpBalance, allocate, shortfall
 from pumpkit.core.config import settings
 from pumpkit.core.time import as_utc, system_clock
@@ -41,8 +41,6 @@ from pumpkit.core.time import as_utc, system_clock
 # How long a Top-up lasts from its purchase.
 TOP_UP_MONTHS = 12
 
-# An Ended Subscription can never run again.
-_ENDED_STATUSES: set[SubscriptionStatus] = {"canceled", "incomplete_expired"}
 # A Running Subscription has started and not Ended. `incomplete` is neither.
 _RUNNING_STATUSES: set[SubscriptionStatus] = {
     "trialing",
@@ -256,21 +254,45 @@ async def get_subscription_by_stripe_id(
     return result.scalar_one_or_none()
 
 
+async def _load_stored_subscription(
+    db: AsyncSession, stripe_subscription_id: str
+) -> Optional[Subscription]:
+    # Sessions keep objects across commits, and another session may have changed the row since.
+    query = (
+        select(Subscription)
+        .where(Subscription.stripe_subscription_id == stripe_subscription_id)
+        .execution_options(populate_existing=True)
+    )
+    return (await db.execute(query)).scalar_one_or_none()
+
+
 async def sync_customer(
     db: AsyncSession, gateway: BillingGateway, *, user_id: str, customer_id: str
 ) -> list[SubscriptionState]:
     """
     Make Pumpkit's copy of the customer's Subscriptions match the provider's now (ADR 0004).
     Never overwrites an Ended one: a guard against bugs, not event ordering. Flushes, never commits.
+    The funnel events the changes show are captured when the caller's transaction commits. Callers
+    lock the User and each row is read afresh from the database, never from an older copy the
+    session holds, so a sync that follows sees these rows and finds no transition again.
     """
     states = await gateway.list_subscriptions(customer_id=customer_id)
+    events: list[subscription_events.SubscriptionEvent] = []
     for state in states:
-        subscription = await get_subscription_by_stripe_id(db, state.id)
+        subscription = await _load_stored_subscription(db, state.id)
         if subscription is None:
             subscription = Subscription(user_id=user_id, stripe_subscription_id=state.id)
             db.add(subscription)
-        elif subscription.status in _ENDED_STATUSES:
+            events += subscription_events.found(None, state, user_id=user_id)
+        elif subscription.status in ENDED_STATUSES:
             continue
+        else:
+            before = subscription_events.StoredSubscription(
+                status=subscription.status,
+                trial_start=subscription.trial_start,
+                preserved_trial=subscription.preserved_trial,
+            )
+            events += subscription_events.found(before, state, user_id=subscription.user_id)
         subscription.stripe_customer_id = customer_id
         subscription.stripe_price_id = state.price_id
         subscription.plan_key = state.plan_key
@@ -284,6 +306,7 @@ async def sync_customer(
     await db.flush()
     if states:
         await trial_eligibility.exclude(db, user_id=user_id)
+    subscription_events.send_after_commit(db, events)
     return states
 
 

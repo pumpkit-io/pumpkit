@@ -186,7 +186,7 @@ async def test_a_failed_plan_call_is_a_reported_tool_error(ready, mcp, fake_llm,
 
     assert error_text(result) == "Writing the post failed. Please try again."
     error_id = result["structuredContent"]["error_id"]
-    assert fake_posthog.capture_exception.call_args.kwargs["properties"]["error_id"] == error_id
+    assert fake_posthog.exceptions[-1].properties["error_id"] == error_id
 
 
 async def test_write_posts_refuses_the_single_post_with_split_ideas(ready, mcp, fake_llm, split):

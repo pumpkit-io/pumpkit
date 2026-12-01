@@ -5,7 +5,6 @@ Scheduled post, uploaded to X just before that Part's X post, and deleted once i
 
 import asyncio
 from datetime import datetime, timedelta
-from unittest.mock import MagicMock
 
 import pytest
 from httpx import AsyncClient
@@ -315,10 +314,8 @@ async def test_publish_events_say_whether_the_post_carried_media(
     fixed_clock,
     connect_x,
     post_with,
-    monkeypatch,
+    fake_posthog,
 ):
-    captured = MagicMock()
-    monkeypatch.setattr(publish_module, "posthog_client", captured)
     await connect_x()
     with_media = await post_with("With a picture")
     await _attach(client, with_media, png())
@@ -328,11 +325,11 @@ async def test_publish_events_say_whether_the_post_carried_media(
         SCHEDULED_POSTS, json={"post_id": await post_with("Words only"), "publish_now": True}
     )
 
-    published, failed = captured.capture.call_args_list
-    assert published.args[0] == "scheduled_post_published"
-    assert published.kwargs["properties"]["has_media"] is True
-    assert failed.args[0] == "scheduled_post_failed"
-    assert failed.kwargs["properties"]["has_media"] is False
+    published, failed = fake_posthog.events("scheduled_post_published", "scheduled_post_failed")
+    assert published.event == "scheduled_post_published"
+    assert published.properties["has_media"] is True
+    assert failed.event == "scheduled_post_failed"
+    assert failed.properties["has_media"] is False
 
 
 async def test_editing_the_parts_of_a_scheduled_post_keeps_each_parts_media_in_place(

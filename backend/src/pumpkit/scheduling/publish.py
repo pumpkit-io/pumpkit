@@ -422,7 +422,7 @@ def _shape(scheduled_post: ScheduledPost) -> dict[str, object]:
     }
 
 
-def capture_published(scheduled_post: ScheduledPost) -> None:
+def _where(scheduled_post: ScheduledPost) -> dict[str, object]:
     properties: dict[str, object] = {
         # Kept as "final" for the event's history: every Scheduled post is copied from a Version.
         "source": "final",
@@ -430,10 +430,27 @@ def capture_published(scheduled_post: ScheduledPost) -> None:
     }
     if scheduled_post.community_id:
         properties["share_with_followers"] = scheduled_post.share_with_followers
+    return properties
+
+
+def capture_created(scheduled_post: ScheduledPost, *, post_now: bool) -> None:
+    posthog_client.capture(
+        "scheduled_post_created",
+        distinct_id=scheduled_post.user_id,
+        properties={
+            "format": format_of(scheduled_post.parts, first_reply=scheduled_post.first_reply),
+            "part_count": len(scheduled_post.parts),
+            "post_now": post_now,
+            **_where(scheduled_post),
+        },
+    )
+
+
+def capture_published(scheduled_post: ScheduledPost) -> None:
     posthog_client.capture(
         "scheduled_post_published",
         distinct_id=scheduled_post.user_id,
-        properties={**properties, **_shape(scheduled_post)},
+        properties={**_where(scheduled_post), **_shape(scheduled_post)},
     )
 
 

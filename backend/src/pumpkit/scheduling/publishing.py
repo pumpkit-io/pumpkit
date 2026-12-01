@@ -6,7 +6,7 @@ of a publish: the claim and any rotated tokens are committed before X is called.
 import asyncio
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
+from typing import Callable, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,14 +34,18 @@ async def publish_scheduled_post(
     now: datetime,
     clock: Clock,
     photo_fetcher: Optional[PhotoFetcher] = None,
+    on_committed: Optional[Callable[[], None]] = None,
 ) -> bool:
     """
     Post now, claimed and recorded at `now`, its claim renewed by `clock`. False when it wasn't
-    scheduled, for instance because another caller claimed it.
+    scheduled, for instance because another caller claimed it. `on_committed` runs once the claim
+    is committed, before X is called.
     """
     claimed = await service.claim(db, scheduled_post_id=scheduled_post_id, now=now)
     # Commit the claim before calling X: from here on, no other caller can publish it.
     await db.commit()
+    if on_committed is not None:
+        on_committed()
     if not claimed:
         return False
     await _publish_claimed(

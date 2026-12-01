@@ -4,6 +4,8 @@ Riguarda soltanto il servizio ospitato su pumpkit.io. Il codice di Pumpkit è op
 
 La presente Informativa sulla privacy è disponibile in inglese e in italiano. Entrambe le versioni hanno pari valore.
 
+La pubblicazione di questa informativa non attiva di per sé gli acquisti venduti tramite Link e non cambia il venditore di un acquisto esistente.
+
 ## Chi è responsabile dei tuoi dati {#controller}
 
 Il titolare del trattamento dei tuoi dati personali è INCEPTIONAL S.R.L., Via Eugenio Curiel, 34, Fano (PU), Italia, partita IVA IT02853580419, di seguito il Gestore.
@@ -37,6 +39,12 @@ La foto segue X quando Pumpkit recupera nuovamente il profilo per l'accesso o l'
 - **Quali dati:** per ogni Sessione, quando è iniziata e quando scade, con l'indirizzo IP e lo user agent del browser da cui è stata creata. I tentativi di autorizzazione X di breve durata conservano hash dello stato e del vincolo al browser, un verificatore PKCE cifrato, la scadenza e una destinazione di ritorno convalidata. Codici di autorizzazione e token sono esclusi dai log ordinari e dall'analisi.
 - **Perché:** per mantenere attivo il tuo accesso e per individuare e bloccare usi impropri degli account.
 - **Base giuridica:** esecuzione del contratto per la Sessione in sé (art. 6, par. 1, lett. b) GDPR) e, per l'indirizzo IP e lo user agent, il legittimo interesse del Gestore a mantenere sicuri gli account (art. 6, par. 1, lett. f) GDPR).
+
+### Positioning e la sua bozza {#data-positioning}
+
+- **Quali dati:** il tuo Positioning, le poche frasi che salvi su chi sei su X, e la sua bozza. Quando accedi con X e non hai un Positioning, Pumpkit prende l'handle, la bio, la località e il sito web che X gli fornisce al tuo accesso, legge fino a 20 dei tuoi post più recenti tramite twitterapi.io e li invia a OpenRouter per scrivere la bozza del tuo Positioning. Questo avviene all'accesso, prima che tu ti abboni. Pumpkit conserva la bozza, non salvata, e l'ora di ogni richiesta di bozza, che usa per limitare le bozze a 5 al giorno. Non conserva i post che ha letto.
+- **Perché:** per pianificare ogni Post intorno al tuo Positioning e avere una bozza pronta quando arrivi al passaggio Persona.
+- **Base giuridica:** esecuzione del contratto, comprese le misure che adotti prima di abbonarti (art. 6, par. 1, lett. b) GDPR).
 
 ### Brief, Feedback e Versioni {#data-writing}
 
@@ -82,6 +90,8 @@ I post pubblici di questi autori sono trattati nella sezione [Inspiration author
 - **Perché:** per addebitare un Abbonamento esplicitamente concordato o un Top-up una tantum, fornirlo e tenere le scritture contabili richieste dalla legge. Il solo riscatto di un Coupon non crea un Abbonamento a pagamento né un’autorizzazione al pagamento.
 - **Base giuridica:** esecuzione del contratto (art. 6, par. 1, lett. b) GDPR) e gli obblighi di legge del Gestore previsti dalla normativa fiscale italiana per fatture e scritture contabili (art. 6, par. 1, lett. c) GDPR).
 
+Per gli acquisti indicati come "Sold through Link", Sold through Link, LLC e le società Stripe che forniscono i servizi di pagamento ricevono anche i dati di fatturazione e delle transazioni necessari per vendere l’acquisto, gestire le imposte, emettere ricevute e fatture, prevenire le frodi e gestire assistenza sulle transazioni, rimborsi e contestazioni. Trattano tali dati per finalità proprie secondo l’[Informativa sulla privacy di Stripe](https://stripe.com/privacy) e l’[Informativa sulla privacy di Link](https://link.com/privacy), compresi i propri obblighi legali di conservazione. Il Gestore resta responsabile dei dati del tuo account Pumpkit e del servizio. Puoi contattare Link per i suoi trattamenti e il Gestore per i dati che detiene.
+
 ### Coupon e Accesso gratuito {#data-coupons}
 
 - **Quali dati:** impronte protette di un'email riservata, anche prima della registrazione, e dell'email confermata e dell'account X stabile che riscattano un Coupon; identificativi dei Coupon e date dei benefici; la tua accettazione dei Termini per ogni riscatto; e gli identificativi minimi delle operazioni e i dati di fatturazione necessari a confermare un esito incerto. Le impronte sono calcolate con una chiave segreta. Sono dati personali pseudonimi, non anonimi. Pumpkit non conserva codici Coupon recuperabili.
@@ -96,35 +106,35 @@ I post pubblici di questi autori sono trattati nella sezione [Inspiration author
 
 ### Analisi nel tuo browser {#data-analytics}
 
-- **Quali dati:** solo se presti il Consenso analitico: le pagine che visiti, ciò su cui fai clic, le registrazioni delle sessioni con ogni testo digitato oscurato, gli errori nella pagina, il tipo di browser e di dispositivo, e l'indirizzo IP da cui si collega il tuo browser. Dopo che hai effettuato l'accesso, a questi dati vengono collegati il tuo identificativo utente, il tuo indirizzo email e il tuo nome.
-- **Perché:** per capire come le persone usano Pumpkit e per individuare e risolvere i problemi.
-- **Base giuridica:** il tuo consenso (art. 6, par. 1, lett. a) GDPR). Puoi revocarlo in qualsiasi momento, come spiega la sezione [Cookie e archiviazione nel browser](#cookies).
+- **Quali dati:** per ogni visita a pumpkit.io, con o senza accesso: le pagine che visiti e che lasci, ciò su cui fai clic, i passaggi che compi in Pumpkit (come Continue with X, la visualizzazione del Paywall o l'avvio di un pagamento), gli errori nella pagina, il sito da cui arrivi, e il browser, il sistema operativo, il tipo di dispositivo e le dimensioni dello schermo. PostHog usa l'indirizzo IP da cui si collega il tuo browser per ricavare la tua posizione approssimativa (paese, regione e città), poi scarta l'indirizzo prima di conservare l'evento. L'analisi non salva nulla nel tuo browser: PostHog tiene un identificativo casuale nella memoria della pagina, e uno nuovo lo sostituisce quando ricarichi la pagina o ne apri un'altra in una nuova scheda. Pumpkit non registra mai la tua sessione. Dopo che hai effettuato l'accesso, questi dati vengono collegati soltanto al tuo identificativo utente; il tuo indirizzo email e il tuo nome non vengono inviati. Quando avvii l'accesso con X, l'identificativo casuale della pagina arriva al server insieme alla richiesta e, se l'accesso riesce, il server comunica a PostHog che quell'identificativo e il tuo identificativo utente sono la stessa persona, così la visita che ha portato al tuo accesso viene attribuita a te.
+- **Perché:** per capire come le persone trovano e usano Pumpkit, vedere a quale passaggio si fermano tra la pagina iniziale e un Abbonamento, e individuare e risolvere i problemi.
+- **Base giuridica:** il legittimo interesse del Gestore a misurare e migliorare il proprio prodotto (art. 6, par. 1, lett. f) GDPR). Puoi opporti usando i contatti indicati sotto.
 
 ### Statistiche del sito {#data-site-statistics}
 
-- **Quali dati:** per ogni visita a pumpkit.io, con o senza accesso: le pagine che visiti e i loro titoli, il sito o il link di campagna da cui arrivi, quanto tempo resti e fin dove scorri la pagina, la tua posizione approssimativa (paese, regione e città), e il browser, il sistema operativo, il tipo di dispositivo, le dimensioni dello schermo e la lingua. Pumpkit conta queste statistiche sul proprio server e non le invia a nessun altro. Le statistiche non salvano nulla nel tuo browser e non dipendono dal Consenso analitico. Il tuo indirizzo IP e il tuo user agent non vengono conservati: il server li combina con un valore casuale in un hash che indica se le pagine visualizzate nello stesso giorno provengono dallo stesso visitatore, usa l'indirizzo IP per ricavare la tua posizione approssimativa, e poi li scarta entrambi. Il valore casuale cambia ogni giorno e quello precedente viene eliminato dopo circa un giorno, quindi le visite di giorni diversi non possono essere collegate tra loro.
+- **Quali dati:** per ogni visita a pumpkit.io, con o senza accesso: le pagine che visiti e i loro titoli, il sito o il link di campagna da cui arrivi, quanto tempo resti e fin dove scorri la pagina, la tua posizione approssimativa (paese, regione e città), e il browser, il sistema operativo, il tipo di dispositivo, le dimensioni dello schermo e la lingua. Pumpkit conta queste statistiche sul proprio server e non le invia a nessun altro. Le statistiche non salvano nulla nel tuo browser. Il tuo indirizzo IP e il tuo user agent non vengono conservati: il server li combina con un valore casuale in un hash che indica se le pagine visualizzate nello stesso giorno provengono dallo stesso visitatore, usa l'indirizzo IP per ricavare la tua posizione approssimativa, e poi li scarta entrambi. Il valore casuale cambia ogni giorno e quello precedente viene eliminato dopo circa un giorno, quindi le visite di giorni diversi non possono essere collegate tra loro.
 - **Perché:** per contare le visite e vedere quali pagine vengono lette e da dove arrivano i visitatori.
 - **Base giuridica:** il legittimo interesse del Gestore a capire e migliorare pumpkit.io (art. 6, par. 1, lett. f) GDPR).
 
 ### Eventi del server e segnalazioni di errore {#data-server-events}
 
-- **Quali dati:** quando uno Scheduled post viene pubblicato (Published) o non va a buon fine (Failed), il server registra un evento associato al tuo identificativo utente. Quando il server incontra un errore, invia una segnalazione di errore a PostHog. Questi trattamenti non dipendono dal Consenso analitico e non salvano nulla nel tuo browser.
-- **Perché:** per misurare se la pubblicazione funziona e per correggere gli errori.
-- **Base giuridica:** il legittimo interesse del Gestore a fornire un servizio affidabile (art. 6, par. 1, lett. f) GDPR).
+- **Quali dati:** il server registra un evento associato al tuo identificativo utente quando ti iscrivi, quando salvi il tuo Positioning, quando Pumpkit scrive la prima Versione di un Post, quando crei uno Scheduled post, quando uno Scheduled post viene pubblicato (Published) o non va a buon fine (Failed), quando inizia il tuo Trial, quando va a buon fine il primo pagamento del tuo Abbonamento e quando acquisti un Top-up. Registra questi passaggi sia che tu li compia in Pumpkit sia tramite una Connected app. Ogni evento contiene soltanto informazioni su quel passaggio, come il formato e il numero di parti di un Post o il tuo Piano, mai i testi che scrivi. Quando il server incontra un errore, invia una segnalazione di errore a PostHog. Nulla di tutto ciò salva qualcosa nel tuo browser.
+- **Perché:** per vedere a quale passaggio le persone si fermano tra l'iscrizione e il pagamento, per misurare se la scrittura e la pubblicazione funzionano e per correggere gli errori.
+- **Base giuridica:** il legittimo interesse del Gestore a misurare e migliorare il proprio prodotto e a fornire un servizio affidabile (art. 6, par. 1, lett. f) GDPR). Puoi opporti usando i contatti indicati sotto.
 
 ## Chi riceve i tuoi dati {#recipients}
 
 Il Gestore condivide i dati personali solo con i fornitori indicati qui sotto, e ciascuno riceve solo ciò che serve al suo compito.
 
-| Destinatario                                                               | Cosa riceve                                                                                                                                      | Dove                  |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
-| DigitalOcean (hosting)                                                     | Tutti i dati sopra indicati, sul server su cui girano Pumpkit e il suo database                                                                  | Francoforte, Germania |
-| Stripe (fatturazione)                                                      | Il tuo nome, indirizzo email e identificativo utente, e i dati di pagamento che inserisci su Stripe Checkout                                     | Stati Uniti           |
-| X (accesso e pubblicazione)                                                | La tua autorizzazione all'accesso e alla pubblicazione e il testo, i Media e il testo alternativo di ogni Scheduled post quando viene pubblicato | Stati Uniti           |
-| twitterapi.io (lettura dei post pubblici)                                  | Gli handle dei tuoi Inspiration author                                                                                                           |                       |
-| OpenRouter (scrittura)                                                     | Il tuo Brief, i tuoi Feedback, le Versioni precedenti del Post e i post pubblici recenti dei tuoi Inspiration author                             | Stati Uniti           |
-| Il fornitore del modello dietro OpenRouter, attualmente OpenAI (scrittura) | Gli stessi dati di OpenRouter                                                                                                                    | Stati Uniti           |
-| PostHog (analisi)                                                          | L'analisi nel tuo browser, solo dopo il Consenso analitico, e gli eventi del server e le segnalazioni di errore                                  | Unione europea        |
+| Destinatario                                                               | Cosa riceve                                                                                                                                                                                           | Dove                  |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| DigitalOcean (hosting)                                                     | Tutti i dati sopra indicati, sul server su cui girano Pumpkit e il suo database                                                                                                                       | Francoforte, Germania |
+| Stripe e Sold through Link, LLC (fatturazione)                             | Il tuo nome, indirizzo email e identificativo utente, e i dati di pagamento che inserisci su Stripe Checkout                                                                                          | Stati Uniti           |
+| X (accesso e pubblicazione)                                                | La tua autorizzazione all'accesso e alla pubblicazione e il testo, i Media e il testo alternativo di ogni Scheduled post quando viene pubblicato                                                      | Stati Uniti           |
+| twitterapi.io (lettura dei post pubblici)                                  | L'identificativo del tuo account X, per la bozza del tuo Positioning, e gli handle dei tuoi Inspiration author                                                                                        |                       |
+| OpenRouter (scrittura)                                                     | Il tuo Positioning, il tuo profilo X e i tuoi post più recenti per la sua bozza, il tuo Brief, i tuoi Feedback, le Versioni precedenti del Post e i post pubblici recenti dei tuoi Inspiration author | Stati Uniti           |
+| Il fornitore del modello dietro OpenRouter, attualmente OpenAI (scrittura) | Gli stessi dati di OpenRouter                                                                                                                                                                         | Stati Uniti           |
+| PostHog (analisi)                                                          | L'analisi nel tuo browser, gli eventi del server e le segnalazioni di errore                                                                                                                          | Unione europea        |
 
 Il Gestore può inoltre comunicare dati personali alle autorità pubbliche quando la legge lo richiede.
 
@@ -140,8 +150,9 @@ Il Gestore non usa i tuoi Brief, Feedback o Versioni per addestrare modelli di i
 
 ## Per quanto tempo vengono conservati i dati {#retention}
 
-- **Contenuti dell'account** (il tuo profilo, l'identità X stabile, i Brief, i Feedback, le Versioni, gli Inspiration author, gli Scheduled post e le credenziali di pubblicazione): fino all'eliminazione del tuo account.
+- **Contenuti dell'account** (il tuo profilo, l'identità X stabile, il Positioning, i Brief, i Feedback, le Versioni, gli Inspiration author, gli Scheduled post e le credenziali di pubblicazione): fino all'eliminazione del tuo account.
 - **Media:** ogni file viene eliminato dal server non appena il post X che lo contiene è pubblicato; l'anteprima e il testo alternativo restano con il Post fino all'eliminazione del tuo account. I Media che né il testo di un Post né uno Scheduled post contengono più, come quelli che rimuovi da entrambi, vengono eliminati insieme all'anteprima entro due ore. I Media che rimuovi da uno Scheduled post mentre il testo del Post li contiene ancora vengono eliminati quando quella parte è pubblicata su X, oppure quando li rimuovi anche dal testo.
+- **Bozza del Positioning:** finché non salvi un Positioning o il tuo account viene eliminato. L'ora di ogni richiesta di bozza resta finché non ha più di un giorno e chiedi un'altra bozza, o finché il tuo account viene eliminato.
 - **Link di caricamento:** un giorno dopo la scadenza, che arriva 15 minuti dopo che un'app di intelligenza artificiale li ha chiesti.
 - **Registrazioni delle Sessioni:** 90 giorni dalla scadenza. Eventuali dati conservati da precedenti accessi con Magic link seguono lo stesso termine di 90 giorni. I tentativi di autorizzazione X scadono dopo 10 minuti e sono monouso; i dati dei tentativi scaduti vengono rimossi quando inizia un altro accesso.
 - **Connected app:** finché non scolleghi l'app o il tuo account non viene eliminato. I dati di un'app scollegata e i suoi token vengono eliminati 90 giorni dopo che l'hai scollegata, e un token scaduto entro 90 giorni dalla scadenza.
@@ -150,9 +161,9 @@ Il Gestore non usa i tuoi Brief, Feedback o Versioni per addestrare modelli di i
 - **Assegnazioni dei Coupon ai destinatari e impronte dei riscatti:** finché il Coupon è riscattabile, anche dopo l’eliminazione dell’account, poi eliminate entro 30 giorni da quando cessa definitivamente di accettare riscatti e ogni operazione incerta è risolta. Un codice senza scadenza può restare riscattabile a tempo indeterminato; le sue impronte minime restano per quel tempo. Disabilitare un codice è definitivo e fa cessare questa necessità una volta risolte le operazioni in sospeso.
 - **Accesso gratuito e accettazione al riscatto:** finché necessari a concedere benefici attuali o futuri, poi eliminati entro 90 giorni dalla fine del beneficio e dalla risoluzione delle operazioni collegate. L’eliminazione dell’account rimuove il collegamento all’account e ne fa cessare i benefici; restano soltanto i dati minimi per prevenire riscatti ripetuti e recuperare operazioni irrisolte, secondo i rispettivi periodi.
 - **Dati di recupero e controllo dei Coupon:** le operazioni irrisolte conservano identificativi minimi, offerta accettata e dati di fatturazione fino alla risoluzione, con verifiche giornaliere dei recuperi bloccati. I dati risolti vengono eliminati entro 90 giorni dalla risoluzione e dalla fine dei benefici collegati. Un’operazione irrisolta non viene eliminata solo perché un account o codice è stato eliminato o disabilitato. Non si tratta sempre di dati fiscali; la regola di 10 anni sotto riguarda soltanto fatture effettive e scritture contabili obbligatorie.
-- **Dati di fatturazione conservati da Stripe e fatture:** 10 anni, come richiesto dalla normativa fiscale italiana.
+- **Fatture e scritture contabili obbligatorie del Gestore:** 10 anni, come richiesto dalla normativa fiscale italiana. Stripe e Sold through Link conservano i propri dati secondo le rispettive informative sulla privacy e gli obblighi legali applicabili.
 - **Eventi di analisi, eventi del server e segnalazioni di errore:** 30 giorni.
-- **Registrazioni delle sessioni:** 30 giorni.
+- **Registrazioni delle sessioni** effettuate prima di questa versione dell'Informativa sulla privacy: 30 giorni. Pumpkit non registra più le sessioni.
 - **Statistiche del sito:** 2 anni.
 - **Backup:** i backup del server vengono sovrascritti a rotazione, quindi i dati eliminati escono dai backup entro 30 giorni.
 
@@ -165,14 +176,13 @@ Ai sensi del GDPR hai il diritto di:
 - ottenere la cancellazione dei tuoi dati;
 - limitare il modo in cui i tuoi dati vengono trattati;
 - ricevere in un formato leggibile da dispositivo automatico i dati che hai fornito al Gestore e farli trasmettere a un altro fornitore (portabilità);
-- opporti al trattamento basato sul legittimo interesse;
-- revocare il consenso in qualsiasi momento, senza pregiudicare la liceità del trattamento effettuato prima della revoca.
+- opporti al trattamento basato sul legittimo interesse.
 
 Per esercitare uno qualsiasi di questi diritti, scrivi a support@pumpkit.io dall'indirizzo email del tuo account. Il Gestore risponde entro un mese e può chiederti prima di confermare la tua identità.
 
 ### Eliminare il tuo account {#account-deletion}
 
-Per eliminare il tuo account, scrivi a support@pumpkit.io dall'indirizzo email del tuo account. Il Gestore elimina l'account entro 30 giorni. L'eliminazione dell'account fa cessare immediatamente qualsiasi Abbonamento in corso (Running), senza rimborso per il periodo non utilizzato. Il dato minimo di idoneità al Trial resta per l'intera durata di questa Istanza. Le impronte dei riscatti dei Coupon e i dati di recupero irrisolti seguono i rispettivi periodi sopra indicati. Ricreare un account non ripristina il Trial e non consente allo stesso account X o alla stessa email verificata di riscattare nuovamente lo stesso Coupon. I dati di fatturazione restano presso Stripe e nelle scritture contabili del Gestore per i 10 anni richiesti dalla legge, e i backup conservano i dati eliminati finché non vengono sovrascritti, come indicato nella sezione [Per quanto tempo vengono conservati i dati](#retention).
+Per eliminare il tuo account, usa Delete account nella pagina Settings: l'account viene eliminato immediatamente. Se non riesci ad accedere, scrivi a support@pumpkit.io dall'indirizzo email del tuo account e il Gestore elimina l'account entro 30 giorni. L'eliminazione dell'account fa cessare immediatamente qualsiasi Abbonamento in corso (Running), senza rimborso per il periodo non utilizzato. Il dato minimo di idoneità al Trial resta per l'intera durata di questa Istanza. Le impronte dei riscatti dei Coupon e i dati di recupero irrisolti seguono i rispettivi periodi sopra indicati. Ricreare un account non ripristina il Trial e non consente allo stesso account X o alla stessa email verificata di riscattare nuovamente lo stesso Coupon. Il Gestore conserva le scritture contabili obbligatorie per 10 anni; Stripe e Sold through Link conservano i propri dati secondo i rispettivi obblighi legali, e i backup conservano i dati eliminati finché non vengono sovrascritti, come indicato nella sezione [Per quanto tempo vengono conservati i dati](#retention).
 
 ### Reclami {#complaints}
 
@@ -193,9 +203,9 @@ Puoi opporti in qualsiasi momento. Scrivi a support@pumpkit.io indicando il tuo 
 
 ## Cookie e archiviazione nel browser {#cookies}
 
-Pumpkit salva alcune informazioni nel tuo browser. Alcune sono strettamente necessarie al funzionamento di Pumpkit e non richiedono consenso. Le altre servono all'analisi e vengono salvate solo dopo che hai prestato il Consenso analitico.
+Pumpkit salva alcune informazioni nel tuo browser, tutte strettamente necessarie al funzionamento di Pumpkit, quindi non richiedono consenso.
 
-Le [statistiche del sito](#data-site-statistics) non salvano nulla nel tuo browser, quindi non compaiono in nessuna delle due tabelle qui sotto.
+L'[analisi](#data-analytics) e le [statistiche del sito](#data-site-statistics) non salvano nulla nel tuo browser, quindi non compaiono nella tabella qui sotto.
 
 ### Strettamente necessari {#cookies-necessary}
 
@@ -204,30 +214,16 @@ Le [statistiche del sito](#data-site-statistics) non salvano nulla nel tuo brows
 | `__Host-refresh_token`        | Cookie          | Mantiene il tuo accesso nella Sessione                                                                   | 30 giorni                                                                             |
 | `__Host-x_sign_in_browser`    | Cookie          | Vincola un tentativo di accesso X al browser che lo ha iniziato                                          | 10 minuti                                                                             |
 | `pumpkit:session`             | Local storage   | Conserva il token di accesso della Sessione corrente                                                     | Finché non esci o la Sessione non termina                                             |
-| `pumpkit:analytics-consent`   | Local storage   | Ricorda se hai prestato il Consenso analitico                                                            | Finché non lo cancelli                                                                |
 | `pumpkit:return-to`           | Local storage   | Ricorda il collegamento di un'app che stavi per approvare quando hai effettuato l'accesso, così ci torni | Fino all'accesso riuscito che lo consuma; ignorato dopo 30 minuti                     |
 | `pumpkit:x-connection-return` | Local storage   | Ricorda il post da cui sei uscito per ricollegare X, così ci torni                                       | Fino al tuo ritorno da X o a un nuovo collegamento di X; non più usato dopo 30 minuti |
 | `pumpkit:coupon-redemption`   | Session storage | Conserva la richiesta di riscatto di un Coupon accettata per recuperare un riscatto interrotto           | Finché il recupero non la cancella o chiudi la scheda                                 |
 | `pumpkit:paid-signup`         | Session storage | Conserva la sottoscrizione futura a pagamento accettata per recuperarla o annullarla                     | Finché il recupero non la cancella o chiudi la scheda                                 |
 | `pumpkit:plan-change`         | Session storage | Conserva il cambio della frequenza di fatturazione accettato per verificarne l’esito                     | Finché il recupero non la cancella o chiudi la scheda                                 |
 
-### Analisi, solo con il Consenso analitico {#cookies-analytics}
-
-| Nome                            | Tipo                   | Finalità                                                                  | Durata                                   |
-| ------------------------------- | ---------------------- | ------------------------------------------------------------------------- | ---------------------------------------- |
-| `ph_<project key>_posthog`      | Cookie e local storage | Consente a PostHog di riconoscere il tuo browser tra una visita e l'altra | 1 anno                                   |
-| `__ph_opt_in_out_<project key>` | Local storage          | Registra che PostHog può raccogliere dati in questo browser               | Finché non revochi il Consenso analitico |
-| Voci di sessione di PostHog     | Session storage        | Collegano tra loro le parti di una registrazione della sessione           | Finché non chiudi la scheda              |
-| `pumpkit:posthog-identified`    | Session storage        | Registra che questa scheda ha già collegato l'analisi al tuo account      | Finché non chiudi la scheda              |
-
-Finché non presti il Consenso analitico, Pumpkit non carica affatto PostHog: non invia nulla a PostHog e non salva nulla per suo conto. Se rifiuti, Pumpkit funziona allo stesso modo.
-
-Il traffico di analisi va dal tuo browser a pumpkit.io/ph-relay, un relay sul server di Pumpkit che lo inoltra ai server di PostHog nell'Unione europea. Poiché le richieste sono dirette a pumpkit.io, le estensioni del browser che bloccano i domini di analisi non le bloccano. Il tuo browser le invia solo dopo che hai prestato il Consenso analitico.
-
-Puoi cambiare la tua scelta in qualsiasi momento con Cookie settings in fondo a ogni pagina. Quando revochi il Consenso analitico, Pumpkit smette di inviare dati a PostHog ed elimina ciò che PostHog ha salvato nel tuo browser.
+Il traffico di analisi va dal tuo browser a pumpkit.io/ph-relay, un relay sul server di Pumpkit che lo inoltra ai server di PostHog nell'Unione europea. Poiché le richieste sono dirette a pumpkit.io, le estensioni del browser che bloccano i domini di analisi non le bloccano.
 
 Quando sottoscrivi un Abbonamento, completi il pagamento su Stripe Checkout, una pagina gestita da Stripe. I cookie che Stripe imposta su quella pagina sono disciplinati dall'informativa sulla privacy di Stripe.
 
 ## Modifiche alla presente Informativa sulla privacy {#changes}
 
-La data "Ultimo aggiornamento" in alto indica quando la presente Informativa sulla privacy è stata modificata l'ultima volta. Prima che una modifica sostanziale si applichi, il Gestore ne informa gli Utenti via email.
+La data "Ultimo aggiornamento" in alto indica quando la presente Informativa sulla privacy è stata modificata l'ultima volta. Una versione modificata si applica dalla data indicata dal Gestore insieme a essa.
