@@ -19,6 +19,7 @@ from pumpkit.posts.models import (
     MediaUploadLink,
     PlanCall,
     Post,
+    ReplyCall,
     VersionAttempt,
 )
 from pumpkit.posts.writing.planning import PlannedBrief
@@ -47,13 +48,18 @@ async def get_user_post(
 
 
 async def attempt_times_since(db: AsyncSession, *, user_id: str, since: datetime) -> list[datetime]:
-    """When the User attempted a Version after `since`, failed attempts included."""
+    """When the User attempted writing after `since`, failed Versions and reply calls included."""
     rows = await db.execute(
         select(VersionAttempt.created_at).where(
             VersionAttempt.user_id == user_id, VersionAttempt.created_at > since
         )
     )
-    return [as_utc(created_at) for created_at in rows.scalars()]
+    replies = await db.scalars(
+        select(ReplyCall.called_at).where(ReplyCall.user_id == user_id, ReplyCall.called_at > since)
+    )
+    return [as_utc(created_at) for created_at in rows.scalars()] + [
+        as_utc(called_at) for called_at in replies
+    ]
 
 
 async def writes_started_since(
@@ -79,12 +85,12 @@ async def count_writes_in_flight(db: AsyncSession, *, user_id: str, now: datetim
     return result.scalar_one()
 
 
-async def count_versions_between(
+async def count_generations_between(
     db: AsyncSession, *, user_id: str, start: datetime, end: datetime
 ) -> int:
     """
-    The Generations of the User's Allowance used in `[start, end)`: succeeded attempts only, a
-    discarded Post's included, less those charged to a Top-up, refunded or disputed since or not.
+    The Generations used in `[start, end)`: succeeded Version attempts and reply calls, less
+    those charged to a Top-up, refunded or disputed since or not. Discarded Posts still count.
     """
     result = await db.execute(
         select(func.count())
@@ -97,7 +103,39 @@ async def count_versions_between(
             ~exists().where(TopUpCharge.version_attempt_id == VersionAttempt.id),
         )
     )
-    return result.scalar_one()
+    reply_count = await db.scalar(
+        select(func.count())
+        .select_from(ReplyCall)
+        .where(
+            ReplyCall.user_id == user_id,
+            ReplyCall.succeeded.is_(True),
+            ReplyCall.called_at >= start,
+            ReplyCall.called_at < end,
+            ~exists().where(TopUpCharge.reply_call_id == ReplyCall.id),
+        )
+    )
+    return result.scalar_one() + (reply_count or 0)
+
+
+async def record_reply_call(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    succeeded: bool,
+    now: datetime,
+    model_calls: list[dict],
+    error: Optional[str] = None,
+) -> ReplyCall:
+    call = ReplyCall(
+        user_id=user_id,
+        called_at=now,
+        succeeded=succeeded,
+        model_calls=[{"model": call["model"], "usage": call.get("usage")} for call in model_calls],
+        error=error,
+    )
+    db.add(call)
+    await db.flush()
+    return call
 
 
 async def plan_calls_since(db: AsyncSession, *, user_id: str, since: datetime) -> list[datetime]:

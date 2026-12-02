@@ -346,7 +346,7 @@ async def get_usage(
     used = await service.x_posts_used_between(
         db, user_id=user.id, start=period.start, end=period.end
     )
-    generations = await posts_service.count_versions_between(
+    generations = await posts_service.count_generations_between(
         db, user_id=user.id, start=period.start, end=period.end
     )
     return UsageResponse(

@@ -1,0 +1,3 @@
+from tests.posts.test_reply_calls_migration import (
+    test_reply_accounting_migration_adds_and_reverses_the_call_and_charge_schema as test_reply_accounting_migration_adds_and_reverses_the_call_and_charge_schema,
+)

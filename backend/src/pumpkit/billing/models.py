@@ -148,10 +148,8 @@ class TopUp(Base):
 
 
 class TopUpCharge(Base):
-    """
-    What one Version attempt or Scheduled post took from a Top-up. Their tables belong to areas
-    above billing, so only the foreign keys name them; deleting either gives the charge back,
-    except a deleted Scheduled post's live Parts, whose charges stay with neither named.
+    """Upper areas are named only by foreign keys; deleting a parent gives its charge back.
+    A deleted Scheduled post's live Parts keep their charges without a parent.
     """
 
     __tablename__ = "top_up_charges"
@@ -166,6 +164,9 @@ class TopUpCharge(Base):
     quantity: Mapped[int] = mapped_column(Integer)
     version_attempt_id: Mapped[Optional[str]] = mapped_column(
         ForeignKey("version_attempts.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    reply_call_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("reply_calls.id", ondelete="CASCADE"), index=True, nullable=True
     )
     scheduled_post_id: Mapped[Optional[str]] = mapped_column(
         ForeignKey("scheduled_posts.id", ondelete="CASCADE"), index=True, nullable=True

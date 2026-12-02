@@ -21,7 +21,7 @@ from pumpkit.core.time import as_utc
 from pumpkit.posts import media as media_service
 from pumpkit.posts import service
 from pumpkit.posts.formats import Format
-from pumpkit.posts.models import ATTEMPT_SUCCEEDED, Post, VersionAttempt
+from pumpkit.posts.models import ATTEMPT_SUCCEEDED, Post, ReplyCall, VersionAttempt
 from pumpkit.posts.plans import Plan
 from pumpkit.posts.schemas import (
     FailedFeedbackResponse,
@@ -40,8 +40,7 @@ from pumpkit.posts.writing.versions import EarlierVersion
 from pumpkit.posts.writing_state import is_writing
 from pumpkit.x_connection.x_length import x_post_max_chars, x_weighted_length
 
-# Starting a Post and giving Feedback share one budget per User, failed attempts included,
-# so one account can't run up an unbounded model bill.
+# Posts, Feedback and Replies share a budget, failed attempts included, to bound the model bill.
 VERSION_ATTEMPTS_PER_WINDOW = 30
 VERSION_ATTEMPT_WINDOW = timedelta(hours=1)
 
@@ -89,7 +88,7 @@ async def _generation_draw(db: AsyncSession, *, user_id: str, now: datetime) -> 
     allowance = await billing_service.get_allowance(db, user_id=user_id, moment=now, now=now)
     if allowance is None or allowance.limits.generations is None:
         return None
-    used = await service.count_versions_between(
+    used = await service.count_generations_between(
         db, user_id=user_id, start=allowance.period.start, end=allowance.period.end
     )
     return Draw(allowance=allowance, count="generations", used=used, needed=1, moment=now)
@@ -138,6 +137,23 @@ async def charge_generation(
         draw=replace(draw, used=draw.used - 1),
         version_attempt_id=version.id,
     )
+
+
+async def charge_reply_generation(
+    db: AsyncSession, *, user_id: str, reply_call: ReplyCall, now: datetime
+) -> None:
+    """Charge a succeeded reply call after its record is flushed, using the Allowance first."""
+    if not reply_call.succeeded:
+        return
+    await users_service.lock_user_id(db, user_id=user_id)
+    draw = await _generation_draw(db, user_id=user_id, now=now)
+    if draw is not None:
+        await billing_service.charge_shortfall(
+            db,
+            user_id=user_id,
+            draw=replace(draw, used=draw.used - 1),
+            reply_call_id=reply_call.id,
+        )
 
 
 async def record_failed_attempt(

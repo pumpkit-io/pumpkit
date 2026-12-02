@@ -71,6 +71,21 @@ class PlanCall(Base):
     called_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ReplyCall(Base):
+    """Accounting for one set of Replies, without their context or text (ADR 0035)."""
+
+    __tablename__ = "reply_calls"
+
+    id: Mapped[str] = mapped_column(
+        String, primary_key=True, default=lambda: ulid_with_prefix("reply_call")
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    called_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    succeeded: Mapped[bool] = mapped_column(Boolean)
+    error: Mapped[Optional[str]] = mapped_column(Text)
+    model_calls: Mapped[list[dict]] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+
+
 class Idea(Base):
     """One Post proposed from a Brief, written or not."""
 
