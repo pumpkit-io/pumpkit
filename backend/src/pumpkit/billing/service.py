@@ -456,13 +456,24 @@ async def check_room_with_top_ups(db: AsyncSession, *, user_id: str, draw: Draw)
 
 
 async def charge_shortfall(
-    db: AsyncSession, *, user_id: str, draw: Draw, version_attempt_id: str
+    db: AsyncSession,
+    *,
+    user_id: str,
+    draw: Draw,
+    version_attempt_id: Optional[str] = None,
+    reply_call_id: Optional[str] = None,
 ) -> int:
     """
     Charge what the Allowance can't cover of the draw to the Top-ups unexpired at its moment,
     first to expire first, and return how many were charged. What they can't cover either stays
     on the Allowance, over its limit. Flushes.
     """
+    if reply_call_id is not None:
+        already_charged = await db.scalar(
+            select(func.sum(TopUpCharge.quantity)).where(TopUpCharge.reply_call_id == reply_call_id)
+        )
+        if already_charged is not None:
+            return already_charged
     short = shortfall(limit=draw.limit, used=draw.used, needed=draw.needed)
     if short == 0:
         return 0
@@ -475,6 +486,7 @@ async def charge_shortfall(
                 count=draw.count,
                 quantity=quantity,
                 version_attempt_id=version_attempt_id,
+                reply_call_id=reply_call_id,
             )
         )
     await db.flush()

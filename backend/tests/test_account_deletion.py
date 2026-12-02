@@ -21,7 +21,7 @@ from pumpkit.billing.subscription_status import SubscriptionStatus
 from pumpkit.core.background import get_background_tasks
 from pumpkit.core.db.session import get_session_maker
 from pumpkit.core.storage import get_file_storage
-from pumpkit.posts.models import AccountFileDeletion, Media
+from pumpkit.posts.models import AccountFileDeletion, Media, ReplyCall
 from pumpkit.scheduling.models import PUBLISHING, ScheduledPost
 from pumpkit.x_connection.models import XConnection
 from tests.billing.paid_signups import open_paid_signup
@@ -64,6 +64,23 @@ async def test_confirming_with_the_handle_deletes_the_account(authed_client, db,
 
     assert response.status_code == 204, response.text
     assert not await user_exists(db, user)
+
+
+async def test_deleting_removes_succeeded_and_failed_reply_calls(authed_client, db, user):
+    for succeeded in (True, False):
+        db.add(
+            ReplyCall(
+                user_id=user.id,
+                succeeded=succeeded,
+                called_at=NOW,
+                error=None if succeeded else "LLMError",
+                model_calls=[{"model": "model", "usage": {}}],
+            )
+        )
+    await db.commit()
+
+    assert (await delete_me(authed_client)).status_code == 204
+    assert await db.scalar(select(ReplyCall.id)) is None
 
 
 async def test_a_wrong_handle_deletes_nothing(authed_client, db, user):
