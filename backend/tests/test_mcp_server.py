@@ -52,6 +52,31 @@ async def test_the_instructions_say_pumpkit_chooses_a_thread_and_a_brief_can_ask
     assert "unless the user asks for a thread" not in instructions
 
 
+async def test_the_instructions_tell_ai_apps_to_gather_reply_context(subscribed, mcp):
+    instructions = (await mcp.initialize())["instructions"]
+
+    reply_bullet = next(
+        (line for line in instructions.splitlines() if line.startswith("- To reply to someone")),
+        "",
+    )
+    for guidance in (
+        "original post's text and author",
+        "every image and video",
+        "quoted post",
+        "thread above",
+        "Pumpkit never fetches anything about the original post",
+        "`write_replies`",
+        "five replies with their approaches",
+        "call again with the same context and a take",
+        "rather than rewriting them yourself",
+        "one generation",
+        "posts the reply they pick on X themselves",
+    ):
+        assert guidance in reply_bullet
+    description = (await mcp.list_tools())["get_usage"]["description"]
+    assert "each set of replies uses one" in description
+
+
 async def test_the_instructions_and_scheduling_tools_copy_the_post_s_text(subscribed, mcp):
     instructions = (await mcp.initialize())["instructions"]
     tools = await mcp.list_tools()
