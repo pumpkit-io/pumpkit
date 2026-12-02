@@ -118,7 +118,7 @@ failed post takes feedback: a scheduled or published one doesn't.
 its brief, and the generations it used stay used. A scheduled, published or failed post is \
 refused, and so is one still being written or one with no version yet. It can't be undone, so \
 get the user's yes first.
-- Each post written, each feedback and each set of replies uses one generation of the user's allowance. \
+- Each post written and each feedback uses one generation of the user's allowance, as does each set of replies. \
 Planning uses none, and neither does writing that fails. `plan_posts` answers \
 with the generations left, so tell the user before they pick more ideas than that. Each X post \
 published uses one X post, each part of a thread and each first reply counting as one. Write a \
