@@ -6,6 +6,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstrai
 from pumpkit.billing.allowance import WayOut
 from pumpkit.posts.formats import Format
 from pumpkit.posts.media_files import cleaned_alt_text
+from pumpkit.posts.reach_warnings import ReachWarningCode
 from pumpkit.posts.schemas import (
     BriefFields,
     BriefPostResponse,
@@ -21,7 +22,6 @@ from pumpkit.posts.writing.constants import FEEDBACK_MAX_CHARS
 from pumpkit.posts.writing_state import WritingState
 from pumpkit.scheduling.models import ScheduledPostState
 from pumpkit.scheduling.post_status import PostStatus
-from pumpkit.scheduling.reach_warnings import ReachWarningCode
 
 # Bounds the work of counting (about 2s at worst), with room for long URLs in a 25,000 post.
 SCHEDULED_POST_TEXT_MAX_CHARS = 30_000
