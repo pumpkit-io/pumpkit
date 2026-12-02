@@ -1,0 +1,3 @@
+from tests.posts.test_reply_reservation_migration import (
+    test_reply_reservations_migrate_without_changing_the_call_records as test_reply_reservations_migrate_without_changing_the_call_records,
+)

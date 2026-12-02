@@ -1,14 +1,20 @@
 from datetime import datetime
-from typing import Optional
+from typing import Annotated, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from pumpkit.core.text import drop_unstorable
 from pumpkit.posts.formats import Format
 from pumpkit.posts.media_files import cleaned_alt_text
 from pumpkit.posts.models import MediaKind
 from pumpkit.posts.plans import DesiredAction, Funnel, Length, Structure
-from pumpkit.posts.writing.constants import BRIEF_MAX_CHARS, MAX_SPLIT_IDEAS
+from pumpkit.posts.reach_warnings import ReachWarningCode
+from pumpkit.posts.writing.constants import (
+    BRIEF_MAX_CHARS,
+    MAX_SPLIT_IDEAS,
+    REPLY_AUTHOR_MAX_CHARS,
+    REPLY_CONTEXT_MAX_CHARS,
+)
 from pumpkit.posts.writing_state import WritingState
 
 # Per caller, for the routes and MCP tools that write a Version.
@@ -261,3 +267,90 @@ class RecentBriefResponse(BaseModel):
 class RecentBriefsResponse(BaseModel):
     # Newest first.
     data: list[RecentBriefResponse]
+
+
+OriginalPostText = Annotated[
+    str,
+    Field(
+        max_length=REPLY_CONTEXT_MAX_CHARS,
+        description="Open the original post and pass its full text, never just its link.",
+    ),
+]
+OriginalPostAuthor = Annotated[
+    str,
+    Field(
+        max_length=REPLY_AUTHOR_MAX_CHARS,
+        description="Read the original post's author: their handle and name when known.",
+    ),
+]
+OriginalPostMedia = Annotated[
+    Optional[str],
+    Field(
+        max_length=REPLY_CONTEXT_MAX_CHARS,
+        description="Look at every image, GIF and video yourself and describe what each shows.",
+    ),
+]
+QuotedPost = Annotated[
+    Optional[str],
+    Field(
+        max_length=REPLY_CONTEXT_MAX_CHARS,
+        description="Read the quoted post and pass its author, text and what its media shows.",
+    ),
+]
+ThreadAbove = Annotated[
+    Optional[str],
+    Field(
+        max_length=REPLY_CONTEXT_MAX_CHARS,
+        description="Read the thread above the original post; pass each post's author and text, oldest first.",
+    ),
+]
+RepliesSeen = Annotated[
+    Optional[str],
+    Field(
+        max_length=REPLY_CONTEXT_MAX_CHARS,
+        description="Optionally read existing replies and pass those you saw, so these replies add something different.",
+    ),
+]
+UserTake = Annotated[
+    Optional[str],
+    Field(
+        max_length=REPLY_CONTEXT_MAX_CHARS,
+        description="Pass the user's own take when they gave one, or what they want changed on another call.",
+    ),
+]
+
+
+class ReplyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    original_post_text: OriginalPostText
+    original_post_author: OriginalPostAuthor
+    original_post_media: OriginalPostMedia = None
+    quoted_post: QuotedPost = None
+    thread_above: ThreadAbove = None
+    replies_seen: RepliesSeen = None
+    user_take: UserTake = None
+
+    @field_validator("original_post_text", "original_post_author")
+    @classmethod
+    def _required_text(cls, value: str, info: ValidationInfo) -> str:
+        text = drop_unstorable(value).strip()
+        if not text:
+            raise ValueError(f"Provide {info.field_name} before writing replies.")
+        return text
+
+
+class ReplyReachWarningResponse(BaseModel):
+    code: ReachWarningCode
+    message: str
+
+
+class ReplyResponse(BaseModel):
+    approach: str
+    text: str
+    reach_warnings: list[ReplyReachWarningResponse]
+
+
+class WrittenRepliesToolResponse(BaseModel):
+    replies: list[ReplyResponse]
+    generations_left: Optional[int]

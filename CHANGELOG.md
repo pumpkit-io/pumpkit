@@ -6,6 +6,8 @@ Before 1.0, upgrades may need manual steps. Read the section for every version b
 
 ## [Unreleased]
 
+- AI apps can call `write_replies` with the context they gather from someone else's X post to get five replies around your positioning, each labelled with its approach and reach warnings. Each successful set uses one generation; you pick a reply and post it on X yourself. Pumpkit stores neither the context nor the replies.
+
 ## [0.17.1] - 2026-12-01
 
 - Pumpkit's posts no longer ask readers to share, tag or copy links, or to like, repost, follow, bookmark or reply for a reward, asks X labels as spam and hides from people who don't follow you. A post meant to be shared or bookmarked earns it instead of asking, and one meant to win follows says what comes next instead of "follow". It adds no @mention your brief didn't name, and never more than one, since two or more send a post through X's real-time spam check. A specific question and a DM keyword stay allowed, and feedback that asks for one of these asks still gets it.

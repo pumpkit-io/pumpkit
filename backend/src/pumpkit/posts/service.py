@@ -82,7 +82,16 @@ async def count_writes_in_flight(db: AsyncSession, *, user_id: str, now: datetim
         .select_from(Post)
         .where(Post.user_id == user_id, Post.writing_since > now - WRITING_TIMEOUT)
     )
-    return result.scalar_one()
+    replies = await db.scalar(
+        select(func.count())
+        .select_from(ReplyCall)
+        .where(
+            ReplyCall.user_id == user_id,
+            ReplyCall.succeeded.is_(None),
+            ReplyCall.called_at > now - WRITING_TIMEOUT,
+        )
+    )
+    return result.scalar_one() + (replies or 0)
 
 
 async def count_generations_between(
@@ -121,7 +130,7 @@ async def record_reply_call(
     db: AsyncSession,
     *,
     user_id: str,
-    succeeded: bool,
+    succeeded: Optional[bool],
     now: datetime,
     model_calls: list[dict],
     error: Optional[str] = None,
@@ -500,3 +509,22 @@ async def discard(db: AsyncSession, *, post: Post) -> list[str]:
     )
     await db.flush()
     return keys
+
+
+async def finish_reply_call(
+    db: AsyncSession,
+    *,
+    call_id: str,
+    succeeded: bool,
+    model_calls: list[dict],
+    error: Optional[str] = None,
+) -> ReplyCall:
+    call = await db.get(ReplyCall, call_id)
+    assert call is not None
+    call.succeeded = succeeded
+    call.model_calls = [
+        {"model": result["model"], "usage": result.get("usage")} for result in model_calls
+    ]
+    call.error = error
+    await db.flush()
+    return call

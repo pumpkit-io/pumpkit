@@ -10,11 +10,20 @@ from pumpkit.posts import mediator
 from pumpkit.posts.schemas import (
     WRITE_RATE,
     BriefRequest,
+    OriginalPostAuthor,
+    OriginalPostMedia,
+    OriginalPostText,
     PlannedBriefToolResponse,
     PlannedIdeaToolResponse,
+    QuotedPost,
+    RepliesSeen,
+    ReplyRequest,
     StartedPostsToolResponse,
     StartedPostToolResponse,
+    ThreadAbove,
+    UserTake,
     WriteIdeasRequest,
+    WrittenRepliesToolResponse,
 )
 
 
@@ -90,7 +99,47 @@ async def write_posts(
     )
 
 
+async def write_replies(
+    call: ToolCall[User],
+    original_post_text: OriginalPostText,
+    original_post_author: OriginalPostAuthor,
+    original_post_media: OriginalPostMedia = None,
+    quoted_post: QuotedPost = None,
+    thread_above: ThreadAbove = None,
+    replies_seen: RepliesSeen = None,
+    user_take: UserTake = None,
+) -> WrittenRepliesToolResponse:
+    """
+    Write five replies around the user's positioning, each labelled with its approach and reach
+    warnings. Open the original X post yourself, never pass just its link: Pumpkit never fetches
+    anything about it. Look at every image, GIF and video and describe what each shows; read the
+    quoted post and the thread above, and optionally the replies under it. Pass the user's take
+    when they gave one. Show the five replies with their approaches; the user posts their choice
+    on X themselves. For different replies, call again with the same context and a user_take
+    saying what to change, rather than rewriting the replies yourself. Each successful call uses
+    one generation. Pumpkit stores neither the reply context nor the replies. The answer is
+    synchronous, with nothing to poll.
+    """
+    context = ReplyRequest(
+        original_post_text=original_post_text,
+        original_post_author=original_post_author,
+        original_post_media=original_post_media,
+        quoted_post=quoted_post,
+        thread_above=thread_above,
+        replies_seen=replies_seen,
+        user_take=user_take,
+    )
+    return await mediator.write_replies(
+        db=call.db,
+        user=call.user,
+        context=context,
+        llm=await call.provide(get_llm),
+        clock=await call.provide(get_clock),
+    )
+
+
 TOOLS = [
+    McpTool(write_replies, rate=WRITE_RATE, annotations=ADDITIVE),
     McpTool(plan_posts, rate=WRITE_RATE, annotations=ADDITIVE),
     McpTool(write_posts, rate=WRITE_RATE, annotations=ADDITIVE),
 ]
