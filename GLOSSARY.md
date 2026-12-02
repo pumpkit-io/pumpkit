@@ -117,7 +117,7 @@ An X post whose text contains a link, by the rule X uses to spot links when it c
 _Avoid_: URL post, linked tweet, link X post
 
 **Generation**:
-One Version Pumpkit writes for a User, as an Allowance or a Top-up counts it: each Post written from a Brief is one, and so is each Feedback. Planning a Brief, drafting a Positioning and a write that produces no Version are not Generations.
+One piece of writing Pumpkit does for a User, as an Allowance or a Top-up counts it: each Post written from a Brief is one, each Feedback is one, and so is each set of Replies. Planning a Brief, drafting a Positioning and a write that produces nothing are not Generations.
 _Avoid_: prompt, post prompt, credit, request
 
 **Allowance period**:
@@ -225,6 +225,20 @@ _Avoid_: headline, intro, opener, lede
 **Feedback**:
 What a User tells Pumpkit to change about a Post's Text as it is when they send it, their own edits included. It makes the next Version. Only a Draft or a Failed Post takes it: to revise a scheduled Post, the User unschedules it first, and a Published Post is finished.
 _Avoid_: revision request, comment, instruction
+
+### Replies
+
+**Reply**:
+A text Pumpkit writes for a User to post on X under someone else's X post. Pumpkit writes five at once, each taking a different approach, and the User picks one and posts it on X themselves. It is not a Post and never becomes a Scheduled post.
+_Avoid_: comment, response, reply idea, First reply (for a Reply)
+
+**Original post**:
+The X post, written by someone else, that a Reply answers.
+_Avoid_: target post, parent post, source tweet
+
+**Reply context**:
+What the User's AI app gathers about an Original post and gives Pumpkit to write Replies from: its text and author, what its media shows, the post it quotes and the thread above it. Pumpkit never fetches any of it.
+_Avoid_: research, scrape, post data
 
 ### Publishing
 
