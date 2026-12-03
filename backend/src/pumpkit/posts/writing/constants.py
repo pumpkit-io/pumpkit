@@ -41,9 +41,11 @@ HOOK_TYPE_ROTATION: tuple[HookType, ...] = (
     "callout",
 )
 
-ReplyApproach = Literal[
-    "add an insight", "share an experience", "push back", "ask a question", "reframe"
-]
+# What a Reply turned out to be, not a slot to fill: the reply prompts are tuned against this list.
+ReplyApproach = Literal["react", "ask", "add", "disagree", "share an experience", "joke"]
 REPLY_APPROACHES: tuple[ReplyApproach, ...] = get_args(ReplyApproach)
+# The brainstorm writes a wide pool, so the select call can drop every forced one and still keep some.
+REPLY_CANDIDATES = 8
+MAX_REPLIES = 3
 REPLY_CONTEXT_MAX_CHARS = 100_000
 REPLY_AUTHOR_MAX_CHARS = 1_000

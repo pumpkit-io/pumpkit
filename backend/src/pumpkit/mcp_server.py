@@ -54,9 +54,10 @@ post around it. `get_positioning` reads it and `set_positioning` saves it. A use
 positioning can't plan a brief or write replies: help them write one and save it, or send them \
 to the Persona page of the web app.
 - To reply to someone's X post, gather the original post's text and author, look at every image and video, \
-and read the quoted post and the thread above. Pumpkit never fetches anything about the original post. \
-Call `write_replies` with that context and the user's take when given. It answers synchronously: \
-show the user the five replies with their approaches and reach warnings. For different replies, \
+and read the quoted post and the thread above. Pass only this post's context, never other posts by the \
+same author. Pumpkit never fetches anything about the original post. Call `write_replies` with that \
+context and the user's take when they gave one; don't ask for a take, since good replies need none. \
+It answers synchronously: show the user the up to three replies with their approaches and reach warnings. For different replies, \
 call again with the same context and a take saying what to change, rather than rewriting them yourself. \
 Each successful call uses one generation; a failed call uses none. The user posts the reply they pick on X themselves.
 - Writing posts takes two steps. First, `plan_posts` takes a brief, what the user wants to post \

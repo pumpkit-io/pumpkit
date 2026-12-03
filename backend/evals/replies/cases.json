@@ -1,0 +1,191 @@
+{
+  "positionings": {
+    "privacy_builder": "I'm a backend engineer turned indie hacker, building privacy-first developer tools on my own. I post about online security, self-hosting and shipping small SaaS products solo, for indie developers who want to ship without leaking their users' data. I share what I learn while building, to grow an audience for my tools.",
+    "bootstrapped_marketer": "Bootstrapped founder of a small email marketing SaaS at about $8k MRR. I post about distribution, SEO and pricing for solo founders, with real numbers from my business. I write for founders between $0 and $10k MRR who are figuring out how to get customers without ads.",
+    "agent_tooling": "Developer building tooling for AI coding agents. I post about coding agents, evals, harnesses and what actually works when you let agents write and ship code. I write for developers adopting AI coding agents at work and on side projects."
+  },
+  "cases": [
+    {
+      "id": "modnet-fingers",
+      "source": "https://x.com/localhostnomad/status/2128186076456263745",
+      "positioning": "privacy_builder",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@localhostnomad (Aaron), 114 followers. Bio: Own your mind. Own your work. Own your stack. Ex-agency owner, 20+ yrs in tech. Building apps, local AI and a side of travel.",
+        "original_post_text": "A free open model just beat my studio gear.\n\nMODNet runs on my Mac. No backdrop, no lights to set up, nothing sent to the cloud.\n\nIt cuts me out cleaner than a green screen ever did.\n\nLook at the fingers.",
+        "original_post_media": "Screenshot of his Mac app 'Keyless Studio'. He sits cut out from his real room, wearing a black cap and hoodie, holding up a peace sign, placed into a virtual 'Cozy Alpine Cabin' with a fireplace and a window onto pine trees. The fingers of the peace sign have clean edges with no green fringe. The status bar reads 'LIVE', 'Matched Light: 3600K · 53% (BG 4200K)', '32-bit EXR active', 'PRO' and '23 FPS'. A side panel lists studio environments (Warm Architectural, Tokyo Skyline Dusk, Luxury Podcast...). Bottom buttons: Standby, Virtual Cam: OFF, Record MP4, AI / Motion, Pop-Out."
+      }
+    },
+    {
+      "id": "keyless-studio-launch",
+      "source": "https://x.com/localhostnomad/status/2127868739643232624",
+      "positioning": "privacy_builder",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@localhostnomad (Aaron), 114 followers. Bio: Own your mind. Own your work. Own your stack. Ex-agency owner, 20+ yrs in tech. Building apps, local AI and a side of travel.",
+        "original_post_text": "I got sick of OBS. So I built my own studio.\n\nNo green screen. I threw mine out.\n\nPick a background, hit to start the call and the light turns itself on, then matches its brightness and color temperature to the scene.\n\nBackgrounds come from Blender, any image or video API on @OpenRouter, or your own upload.\n\nIt's called Keyless Studio.",
+        "original_post_media": "Phone video pointed at his desk. A webcam with a small light sits on top of a monitor, in front of a forest wallpaper. On the monitor, the Keyless Studio app shows a rainy night-city background and 'Camera in Standby (0% GPU)'. He clicks 'Ready for Call': the light above the webcam switches on, and he appears cut out in front of the night city, waving. The status bar shows 'Matched Light: 5200K · 30% (BG 5600K)'. He clicks 'End Call (Standby)', the app goes back to standby and the light dims."
+      }
+    },
+    {
+      "id": "framer-commission",
+      "source": "https://x.com/localhostnomad/status/2126418045530976629",
+      "positioning": "bootstrapped_marketer",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@localhostnomad (Aaron), 114 followers. Bio: Own your mind. Own your work. Own your stack. Ex-agency owner, 20+ yrs in tech. Building apps, local AI and a side of travel.",
+        "original_post_text": "One week of building @framer templates:\n\n3 remixes\n1 conversion (my first ever)\n$? earned\n\nI honestly can't find where it shows the commission. Where do I look?",
+        "original_post_media": "Screenshot of the Framer Marketplace Analytics page, Performance tab, last week: 108 unique visitors, 250 total views, 3 remixes, 1 conversion. A table of his five templates (names hidden with white boxes) shows rank, visitors and views; the Remixes and Conversions columns are circled in red: three templates have 1 remix each and one of them has 1 conversion. Nowhere on the page shows money earned."
+      }
+    },
+    {
+      "id": "gf-claude-code-singapore",
+      "source": "https://x.com/levelsio/status/2128062772823183383",
+      "positioning": "agent_tooling",
+      "char_limit": 25000,
+      "context": {
+        "original_post_author": "@levelsio (Pieter Levels), about 1M followers, indie maker of Nomad List, Photo AI and others.",
+        "original_post_text": "Now she is walking around Singapore with her MacBook open to keep Claude Code running\n\nShe is not VPS-pilled yet (that's next)",
+        "original_post_media": "Three photos of his girlfriend in a black dress in Singapore: from behind at a hotel entrance with Christmas decorations, side view at a cake shop counter called CAKEBAR, and in the back seat of a taxi. In every photo an open MacBook sticks out of her burgundy tote bag, screen on, showing a terminal running Claude Code (the terminal text is in Portuguese).",
+        "quoted_post": "@levelsio: My gf just asked me \"how can I use Neon\" cause she uses Claude Code\n\nI also didn't have a clue so I checked and Google has their own Claude Code essentially, and it's called Antigravity CLI\n\nYou can use it for free with any Google account but you get lower limits, but it's great to try Google's new model I think!\n\nMedia: screenshot of the Antigravity CLI welcome screen, with a pixel-art 'A' logo, a color scheme picker set to 'dark', and a sample diff where the agent adds a greeting function in Go."
+      }
+    },
+    {
+      "id": "post-quantum-servers",
+      "source": "https://x.com/levelsio/status/2128542436276437407",
+      "positioning": "privacy_builder",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@levelsio (Pieter Levels), about 1M followers, indie maker of Nomad List, Photo AI and others.",
+        "original_post_text": "My servers are now ✅ post-quantum safe",
+        "original_post_media": "A green-on-dark terminal-style table with two columns, Layer and Status. Every row says '✅ Post-quantum': Browser to Cloudflare, nginx on this box, SSH server, curl and PHP outbound calls, cloudflared tunnel to Cloudflare, Tailscale.",
+        "quoted_post": "@levelsio: Tailscale just added post-quantum cryptography to stay safe!\n\nMedia: Tailscale v1.106.3 release note, Dec 2, 2026, All Platforms: 'New: WireGuard handshakes between supported peers include ML-KEM-768 (Noise IKhfs), protecting against store now, decrypt later post-quantum attacks.'"
+      }
+    },
+    {
+      "id": "bazzly-closed-signups",
+      "source": "https://x.com/tibo_maker/status/2127711826783658288",
+      "positioning": "bootstrapped_marketer",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@tibo_maker (Tibo), about 220k followers, serial founder building Bazzly and other SaaS.",
+        "original_post_text": "we stopped accepting new customers on Bazzly 12 days ago\n\nMRR kept going up anyway 😅\n\nno new signups\njust the people already inside using it more every day\n\nhope to re-open signups next week 🤞",
+        "original_post_media": "Stripe MRR card: $45,973.00, +1,898.83% vs $2,300.00 previous period. The line chart from May 25 to Nov 25 is flat around $2-7k until September, then climbs steeply from about $15k in late October to about $46k by late November."
+      }
+    },
+    {
+      "id": "photo-to-paper-model",
+      "source": "https://x.com/nutlope/status/2127808620859388061",
+      "positioning": "agent_tooling",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@nutlope (Hassan), about 106k followers, builds free open source AI apps.",
+        "original_post_text": "Turn any photo into a paper model you can print & fold!",
+        "original_post_media": "Demo video of the web app. The home screen says 'Turn any photo into a paper model you can print and fold', with an example lighthouse papercraft and a photo of a corgi being uploaded. The app shows 'Looking at your photo', then 'Choosing the parts' for a 'Pembroke Corgi' (body, chest, head), unfolds flat cut-out templates on sheets of paper, and assembles them into a blocky 3D paper corgi. It ends on printable instruction sheets with numbered build steps and a 'Print 2 sheets' button."
+      }
+    },
+    {
+      "id": "pseo-drip-feed",
+      "source": "https://x.com/iannuttall/status/2127404809196278229",
+      "positioning": "bootstrapped_marketer",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@iannuttall (Ian Nuttall), about 82k followers, builds and grows sites and apps with SEO.",
+        "original_post_text": "Programmatic SEO pro tip: don't publish and index all your pages at the same time.\n\nI have always published all my programmatic or data-driven pages ASAP. The idea was that the quicker they get indexed the quicker they can rank and get clicks.\n\nBut recently this has caused a massive loss in visibility in Google and I am seeing this happen with as few as 100 pages on a site that get crawled very quickly.\n\nDrip feeding content is not a new concept but I have never had a need for it until now.\n\nThis does not seem to be the case with Bing but if you want Google traffic I would now recommend:\n\n- Focus on less pages of a higher quality (commercial intent, not vanity traffic)\n- Slowly add new sections or data pages based on usage and intent\n- Don't submit 100s of pages for indexing at the same time\n\nI am much more focused now on smaller batches of pages, selectively indexing them with indexmysite.app, and then looking at the queries in search console (or more accurately my agent looking at them with seoskill.dev) to determine when to add new pages.\n\nUsual caveats apply because one of my most profitable experiments goes completely against this rule, hit the ground running, and never stopped - but it seems like the exception to the rule!",
+        "original_post_media": "Google Search Console, 3 months: 1.63K total clicks, 503K impressions, 0.3% CTR, average position 10.9. Clicks and impressions climb from early September to a peak around Sep 20 (about 125 clicks and 37K impressions a day), then drop to almost zero on Sep 27 and stay flat at zero through late November."
+      }
+    },
+    {
+      "id": "agent-seo-results",
+      "source": "https://x.com/iannuttall/status/2126975491412279458",
+      "positioning": "agent_tooling",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@iannuttall (Ian Nuttall), about 82k followers, builds and grows sites and apps with SEO.",
+        "original_post_text": "I've been quietly launching + growing apps with autonomous agent SEO and learning how to improve seoskill.dev in the process.\n\n$0 → $800/mo on 3 new iOS apps\n£2363 → £3799/mo improving affiliate sites\n514 → 4010 daily impressions for a client\n\nI also lowered the hosted price of SEO Skill to $10/mo to try and compete with OpenSEO (try it free with $1 of credit and let me know what works/doesn't work)\n\nHere's an example of a finance site I worked on last week. Many such examples in my GSC!\n\nI'll try to share more but I'm too busy shipping to post much here at the minute.",
+        "original_post_media": "Google Search Console, last 28 days, for the finance site: 1.9K clicks, 174K impressions, 1.1% CTR, average position 8.4. Clicks and impressions are low and slowly rising from Oct 31, then jump around Nov 21-24 to about 280 clicks and 17K impressions a day before easing off a little by Nov 27.",
+        "quoted_post": "@iannuttall: I'm going stealth for a while to do this. If you need me you probably know how to contact me.\n\n✌️"
+      }
+    },
+    {
+      "id": "first-steam-sale",
+      "source": "https://x.com/tdinh_me/status/2125824780410773895",
+      "positioning": "bootstrapped_marketer",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@tdinh_me (Tony Dinh), about 209k followers, indie maker of TypingMind and other products.",
+        "original_post_text": "I got my first sale of my game on Steam!\n\nSurvive10waves.com\n\nAnother income source here we go 😍",
+        "original_post_media": "Steam sales report for 11/9 to 11/25: Survive 10 Waves, 2 units, $17 revenue, daily average $1. Wishlists balance: 27."
+      }
+    },
+    {
+      "id": "harness-data-transfer",
+      "source": "https://x.com/tdinh_me/status/2127763984111776193",
+      "positioning": "agent_tooling",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@tdinh_me (Tony Dinh), about 209k followers, indie maker of TypingMind and other products.",
+        "original_post_text": "My harness helped me achieved this.\n\nSome optimization + refactor + split out a small service.\n\nPrivate data transfer cost reduced by ~90%!!!",
+        "original_post_media": "Cloud billing chart of data transfer for the current billing cycle (Nov 2 - Dec 1), stacked bars of incoming (blue) and outgoing (yellow). Daily transfer runs between about 200 and 650 GB from Nov 2 to Nov 11, peaks at about 930 GB on Nov 12, then drops to under 100 GB a day from Nov 14 onwards.",
+        "quoted_post": "@tdinh_me: Expecting to lower my infra cost by at least half.\n\nLet's see if all of those tokens and harness mean anything 😂"
+      }
+    },
+    {
+      "id": "wife-own-mac-mini",
+      "source": "https://x.com/tdinh_me/status/2127680427536388193",
+      "positioning": "agent_tooling",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@tdinh_me (Tony Dinh), about 209k followers, indie maker of TypingMind and other products.",
+        "original_post_text": "Wife told me she could no longer live without Otto so now she has graduated to use her own mac mini where her 24/7 agent will run on.",
+        "original_post_media": "Photo of a hand holding an unopened white Mac mini box over a wooden floor.",
+        "quoted_post": "@tdinh_me: Otto now run 24/7 working autonomously building an app studio for me.\n\nNo tokens wasted.\n\nGoal: $1,000 revenue.\n\nFun."
+      }
+    },
+    {
+      "id": "couples-app-christmas",
+      "source": "https://x.com/jackfriks/status/2128141968471449787",
+      "positioning": "bootstrapped_marketer",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@jackfriks (jack friks), about 192k followers, indie app maker.",
+        "original_post_text": "my couples app is now in christmas mode :)))",
+        "original_post_media": "Two phone screenshots of a cute hand-drawn couples app. First: a snowy boat house called 'BEBY&ME' on an icy blue sea, with a cat fishing off a picnic table, a pig in a float, a message in a bottle, a heart counter at 2,606, and a speech bubble saying 'anniversary is tomorrow! leave a little note?'. Second: an advent calendar, 'day 2, dec 2', with a half-opened gift showing a Santa hat, 'your half is open! waiting for charlizard' and a 'ping charlizard' button, above a 25-day grid of red and green squares."
+      }
+    },
+    {
+      "id": "mrr-69k-nevermind",
+      "source": "https://x.com/jackfriks/status/2125938666279170175",
+      "positioning": "privacy_builder",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@jackfriks (jack friks), about 192k followers, indie app maker.",
+        "original_post_text": "nevermind, but im okay at this number",
+        "original_post_media": "Stripe MRR card: CA$69,486.41, +5.31% vs CA$65,985.30 previous period.",
+        "quoted_post": "@jackfriks: my little startup just broke past $69k MRR!! happy black friday week to me :)\n\nMedia: Stripe MRR card: CA$70,062.56, +6.85% vs CA$65,569.69 previous period, with a line chart rising from about CA$66k on Oct 29 to CA$70k on Nov 25."
+      }
+    },
+    {
+      "id": "hubspot-seo-dead",
+      "source": "https://x.com/thepatwalls/status/2102384016661844445",
+      "positioning": "bootstrapped_marketer",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@thepatwalls (Pat Walls), about 143k followers, founder of Starter Story.",
+        "original_post_text": "SEO is dead, even for the company that invented it.\n\nAccording to @kippbodnar, HubSpot lost 140 MILLION search visits in about a year!!\n\nInsane story, and they wrote a book about how they adapted.\n\nTLDR it's creators, YouTube, and showing up organically in LLMs. (Starter Story acquisition makes more sense now!)\n\nWorth picking up.",
+        "original_post_media": "Photo of a hand holding the hardcover book 'LOOP: Outlearn, Outmarket, Outgrow' by Kipp Bodnar & Kieran Flanagan, white cover with an orange infinity logo."
+      }
+    },
+    {
+      "id": "agents-guardrails-job",
+      "source": "https://x.com/tdinh_me/status/2127994489021329843",
+      "positioning": "agent_tooling",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@tdinh_me (Tony Dinh), about 209k followers, indie maker of TypingMind and other products.",
+        "original_post_text": "My job in the past 3 weeks has fully transitioned to building processes, guardrails, and verification systems for agents.\n\nBut I was still using frontier models (Opus/Astra) for most things.\n\nNext step is to have isolated areas with evals that allow switching to other models in some specific processes. Freely plug and swap, no vendor lock in.\n\nCan't believe this is now what i do after spending years learning software engineering 😂",
+        "quoted_post": "@JeffBezos: Ergo is a new open model from Amazon. 1.1 trillion parameter mixture-of-experts model, 55 billion active parameters per token.\n\nFine-tune it, modify it, and build it into your commercial products. Run it on your hardware or on Bedrock. (1 of 4)"
+      }
+    }
+  ]
+}

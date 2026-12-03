@@ -505,7 +505,9 @@ async def write_replies(
     await charge_reply_generation(db, user_id=user_id, reply_call=call, now=now)
     left = await generations_left(db, user_id=user_id, now=clock())
     await db.commit()
-    posthog_client.capture("replies_written", distinct_id=user_id, properties={"reply_count": 5})
+    posthog_client.capture(
+        "replies_written", distinct_id=user_id, properties={"reply_count": len(replies)}
+    )
     return WrittenRepliesToolResponse(
         replies=[
             ReplyResponse(

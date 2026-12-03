@@ -229,7 +229,7 @@ _Avoid_: revision request, comment, instruction
 ### Replies
 
 **Reply**:
-A text Pumpkit writes for a User to post on X under someone else's X post. Pumpkit writes five at once, each taking a different approach, and the User picks one and posts it on X themselves. It is not a Post and never becomes a Scheduled post.
+A text Pumpkit writes for a User to post on X under someone else's X post. Pumpkit writes up to three at once, only the ones that hold up, each labelled with its approach, and the User picks one and posts it on X themselves. It is not a Post and never becomes a Scheduled post.
 _Avoid_: comment, response, reply idea, First reply (for a Reply)
 
 **Original post**:
