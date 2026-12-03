@@ -60,8 +60,8 @@ def _chosen(texts=None):
     return {
         "reasoning": "Kept the ones a follower would type.",
         "replies": [
-            {"approach": approach, "text": text}
-            for approach, text in zip(APPROACHES, texts, strict=False)
+            {"approach": APPROACHES[index % len(APPROACHES)], "text": text}
+            for index, text in enumerate(texts)
         ],
     }
 
@@ -140,14 +140,14 @@ async def test_unusable_and_repeated_replies_are_dropped_and_at_most_three_kept(
 async def test_every_reply_is_one_line(ready, mcp, fake_llm):
     fake_llm.replies = [
         _candidates(),
-        _chosen(["the fingers are clean\n\nhow about hair", "wait what?\nhow", "one line"]),
+        _chosen(["the fingers are clean\n\nhow about hair", "wait what?\nhow", "すごい\n次は何"]),
     ]
     result = await mcp.call_tool("write_replies", **CONTEXT)
     assert result["isError"] is False, result
     assert [reply["text"] for reply in result["structuredContent"]["replies"]] == [
         "the fingers are clean. how about hair",
         "wait what? how",
-        "one line",
+        "すごい 次は何",
     ]
 
 

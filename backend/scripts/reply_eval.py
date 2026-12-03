@@ -12,6 +12,7 @@ import asyncio
 import json
 import sys
 from pathlib import Path
+from typing import Optional
 
 from pumpkit.core.llm import LLMError, get_llm
 from pumpkit.posts.schemas import ReplyRequest
@@ -23,8 +24,9 @@ CASES = Path(__file__).parents[1] / "evals" / "replies" / "cases.json"
 _CONCURRENCY = 4
 
 
-async def _run_case(case: dict, positionings: dict[str, str], take: str | None) -> str:
-    context = ReplyRequest(**case["context"], user_take=take).model_dump()
+async def _run_case(case: dict, positionings: dict[str, str], take: Optional[str]) -> str:
+    given = case["context"]
+    context = ReplyRequest(**{**given, "user_take": take or given.get("user_take")}).model_dump()
     model_calls: list[dict] = []
     lines = [f"## {case['id']}", "", case["source"], ""]
     lines += [

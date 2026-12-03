@@ -26,7 +26,8 @@ from pumpkit.posts.writing.scrub import scrub
 from pumpkit.posts.writing.versions import system_message, user_message
 from pumpkit.x_connection.x_length import x_weighted_length
 
-_ENDS_IN_A_WORD = re.compile(r"\w$")
+# Latin letters only: CJK and Thai have no spaced period, and a digit may end a list item.
+_ENDS_IN_A_WORD = re.compile(r"[A-Za-z\u00c0-\u024f]$")
 
 
 class ReplyWritingError(LLMError):
