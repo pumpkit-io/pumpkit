@@ -51,8 +51,14 @@ Pumpkit writes X posts from the user's positioning and publishes them on X.
 - The user's positioning is a few sentences saying who they are on X, what they post about, \
 who they write for, what they post for and what they can point readers to. Pumpkit plans every \
 post around it. `get_positioning` reads it and `set_positioning` saves it. A user with no \
-positioning can't plan a brief: help them write one and save it, or send them to the Persona \
-page of the web app.
+positioning can't plan a brief or write replies: help them write one and save it, or send them \
+to the Persona page of the web app.
+- To reply to someone's X post, gather the original post's text and author, look at every image and video, \
+and read the quoted post and the thread above. Pumpkit never fetches anything about the original post. \
+Call `write_replies` with that context and the user's take when given. It answers synchronously: \
+show the user the five replies with their approaches and reach warnings. For different replies, \
+call again with the same context and a take saying what to change, rather than rewriting them yourself. \
+Each successful call uses one generation; a failed call uses none. The user posts the reply they pick on X themselves.
 - Writing posts takes two steps. First, `plan_posts` takes a brief, what the user wants to post \
 about and what they think about it, and answers with the ideas Pumpkit found in it, each a \
 separate post with its plan, and `single_post`, one post covering the whole brief. It writes \
@@ -112,8 +118,8 @@ failed post takes feedback: a scheduled or published one doesn't.
 its brief, and the generations it used stay used. A scheduled, published or failed post is \
 refused, and so is one still being written or one with no version yet. It can't be undone, so \
 get the user's yes first.
-- Each post written and each feedback uses one generation of the user's allowance. Planning \
-uses none, and neither does a post or a version Pumpkit couldn't write. `plan_posts` answers \
+- Each post written and each feedback uses one generation of the user's allowance, as does each set of replies. \
+Planning uses none, and neither does writing that fails. `plan_posts` answers \
 with the generations left, so tell the user before they pick more ideas than that. Each X post \
 published uses one X post, each part of a thread and each first reply counting as one. Write a \
 new version only when the user asks for one. `get_usage` says what is left and when it resets.

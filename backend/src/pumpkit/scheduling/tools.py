@@ -485,7 +485,8 @@ async def remove_media(
 async def get_usage(call: ToolCall[User]) -> UsageResponse:
     """
     What the user has left of their allowance this period. It counts generations: each post
-    started and each feedback uses one. It counts X posts, where each part of a thread is one,
+    written, each feedback and each set of replies uses one; planning and failed writing use none.
+    It counts X posts, where each part of a thread is one,
     and, of those, X posts with a link. Each count has its limit, how many are used and how many
     are left; a null limit means no limit. `resets_at` is when the period ends: the next reset,
     or the trial's end. `resets_on_day` is the day of the month a paid period resets on, null in

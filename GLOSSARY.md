@@ -271,7 +271,7 @@ A Scheduled post Pumpkit gave up publishing, with a reason the User can read. Th
 _Avoid_: errored, rejected, dead
 
 **Reach warning**:
-A notice that something in a Post's Text, or in when it is scheduled, may lead X to show it to fewer people, such as asking readers to share it, a link shortener, or another of the User's Scheduled posts less than two hours away. It warns and never stops the User from scheduling or posting.
+A notice that something in a Reply's text, a Post's Text, or in when a Post is scheduled, may lead X to show it to fewer people, such as asking readers to share it, a link shortener, or another of the User's Scheduled posts less than two hours away. It warns and never stops the User from scheduling or posting.
 _Avoid_: distribution warning, spam warning, lint
 
 ### Legal
