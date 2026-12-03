@@ -6,7 +6,7 @@ Before 1.0, upgrades may need manual steps. Read the section for every version b
 
 ## [Unreleased]
 
-- AI apps can call `write_replies` with the context they gather from someone else's X post to get up to three short replies in your voice, each labelled with its approach and reach warnings. No take is needed. Each successful set uses one generation; you pick a reply and post it on X yourself. Pumpkit stores neither the context nor the replies.
+- AI apps can call `write_replies` with the context they gather from someone else's X post to get up to three short replies in your voice, each labelled with its approach and reach warnings. No take is needed. Self-hosters on an endpoint other than OpenRouter set `LLM_REPLYING_MODEL` and `LLM_REPLY_SELECTING_MODEL` to models it serves. Each successful set uses one generation; you pick a reply and post it on X yourself. Pumpkit stores neither the context nor the replies.
 
 ## [0.17.1] - 2026-12-01
 

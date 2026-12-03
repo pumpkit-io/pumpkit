@@ -29,9 +29,10 @@ async def test_reply_tool_tells_ai_apps_what_to_gather(subscribed, mcp):
     }
     for field in schema["properties"].values():
         assert field["description"]
-    assert "never fetches" in tool["description"]
-    assert "up to three replies" in tool["description"]
-    assert "never other posts by the same author" in tool["description"]
+    description = " ".join(tool["description"].split())
+    assert "never fetches" in description
+    assert "up to three replies" in description
+    assert "never other posts by the same author" in description
 
 
 CONTEXT = {
@@ -114,12 +115,35 @@ async def test_reply_call_keeps_only_the_replies_the_select_call_keeps(ready, mc
     ]
 
 
+async def test_unusable_and_repeated_replies_are_dropped_and_at_most_three_kept(
+    ready, mcp, fake_llm
+):
+    chosen = _chosen()
+    chosen["replies"] = [
+        {"approach": "react", "text": "x" * 281},
+        {"approach": "react", "text": "first"},
+        {"approach": "joke", "text": "First"},
+        {"approach": "ask", "text": "second?"},
+        {"approach": "ask", "text": "third?"},
+        {"approach": "react", "text": "fourth"},
+    ]
+    fake_llm.replies = [_candidates(), chosen]
+    result = await mcp.call_tool("write_replies", **CONTEXT)
+    assert result["isError"] is False, result
+    assert [reply["text"] for reply in result["structuredContent"]["replies"]] == [
+        "first",
+        "second?",
+        "third?",
+    ]
+
+
 async def test_every_reply_is_one_line(ready, mcp, fake_llm):
     fake_llm.replies = [
         _candidates(),
         _chosen(["the fingers are clean\n\nhow about hair", "wait what?\nhow", "one line"]),
     ]
     result = await mcp.call_tool("write_replies", **CONTEXT)
+    assert result["isError"] is False, result
     assert [reply["text"] for reply in result["structuredContent"]["replies"]] == [
         "the fingers are clean. how about hair",
         "wait what? how",

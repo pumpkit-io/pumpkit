@@ -57,7 +57,8 @@ to the Persona page of the web app.
 and read the quoted post and the thread above. Pass only this post's context, never other posts by the \
 same author. Pumpkit never fetches anything about the original post. Call `write_replies` with that \
 context and the user's take when they gave one; don't ask for a take, since good replies need none. \
-It answers synchronously: show the user the up to three replies with their approaches and reach warnings. For different replies, \
+It answers synchronously with up to three replies: show the user each with its approach (react, ask, \
+add, disagree, share an experience or joke) and reach warnings. For different replies, \
 call again with the same context and a take saying what to change, rather than rewriting them yourself. \
 Each successful call uses one generation; a failed call uses none. The user posts the reply they pick on X themselves.
 - Writing posts takes two steps. First, `plan_posts` takes a brief, what the user wants to post \

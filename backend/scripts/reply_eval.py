@@ -1,7 +1,6 @@
 """
-Runs the reply writing over the eval set in `evals/replies/cases.json` against the real models and
-writes every case's Replies side by side as Markdown, for a developer tuning the reply prompts to
-read. It spends real model calls and never runs in CI. Run from `backend/` with the root `.env`:
+Writes the Replies of every case in `evals/replies/cases.json` as Markdown, for tuning the reply
+prompts. It spends real model calls and never runs in CI. Run from `backend/` with the root `.env`:
 
     set -a; . ../.env; set +a; uv run python scripts/reply_eval.py --out /tmp/replies.md
 
@@ -14,9 +13,10 @@ import json
 import sys
 from pathlib import Path
 
-from pumpkit.core.llm import get_llm
+from pumpkit.core.llm import LLMError, get_llm
 from pumpkit.posts.schemas import ReplyRequest
 from pumpkit.posts.writing.reply_writing import write_reply_set
+from pumpkit.x_connection.x_length import x_weighted_length
 
 CASES = Path(__file__).parents[1] / "evals" / "replies" / "cases.json"
 # Enough to finish the set in a few minutes without tripping provider rate limits.
@@ -39,11 +39,12 @@ async def _run_case(case: dict, positionings: dict[str, str], take: str | None) 
             char_limit=case["char_limit"],
             model_calls=model_calls,
         )
-    except Exception as error:
+    except LLMError as error:
         return "\n".join(lines + [f"**Failed:** {type(error).__name__}: {error}", ""])
     for number, reply in enumerate(replies, start=1):
         text = reply.text.replace("\n", "⏎")
-        lines.append(f"{number}. *{reply.approach}* ({len(reply.text)}): {text}")
+        length = x_weighted_length(reply.text)
+        lines.append(f"{number}. *{reply.approach}* ({length}): {text}")
     models = ", ".join(call["model"] for call in model_calls)
     return "\n".join(lines + ["", f"Models: {models}", ""])
 

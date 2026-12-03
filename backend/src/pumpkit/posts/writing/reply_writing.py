@@ -1,7 +1,6 @@
 """
-Writing Replies to someone else's X post (ADR 0035): the brainstorm call drafts a pool of
-candidates, the scrub cleans them, the select call keeps the ones that hold up, at most three, in
-reply voice, and the scrub runs again. A Reply is always one line.
+Replies (ADR 0035): the brainstorm drafts candidates, the scrub cleans them, the select call keeps
+at most three in reply voice, and the scrub runs again. A Reply is always one line.
 """
 
 import re
@@ -27,7 +26,7 @@ from pumpkit.posts.writing.scrub import scrub
 from pumpkit.posts.writing.versions import system_message, user_message
 from pumpkit.x_connection.x_length import x_weighted_length
 
-_SENTENCE_END = re.compile(r"[.!?,:;)]$")
+_ENDS_IN_A_WORD = re.compile(r"\w$")
 
 
 class ReplyWritingError(LLMError):
@@ -45,23 +44,23 @@ class ReplyCandidates(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reasoning: str
-    # Looser than REPLY_CANDIDATES asks for: a short pool still leaves the select call a choice.
-    candidates: list[WrittenReply] = Field(min_length=2, max_length=2 * REPLY_CANDIDATES)
+    # Looser than the prompts ask for, since some providers don't enforce array bounds.
+    candidates: list[WrittenReply] = Field(min_length=1, max_length=2 * REPLY_CANDIDATES)
 
 
 class ChosenReplies(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reasoning: str
-    replies: list[WrittenReply] = Field(min_length=1, max_length=MAX_REPLIES)
+    replies: list[WrittenReply] = Field(min_length=1, max_length=2 * MAX_REPLIES)
 
 
 def _one_line(text: str) -> str:
     joined = ""
     for line in filter(None, (line.strip() for line in text.splitlines())):
         if joined:
-            # A line break the writing left in ended a thought, so it becomes a sentence break.
-            joined += " " if _SENTENCE_END.search(joined) else ". "
+            # A line break the writing left after a bare word ended a thought.
+            joined += ". " if _ENDS_IN_A_WORD.search(joined) else " "
         joined += line
     return joined
 
@@ -70,8 +69,13 @@ def _cleaned(reply: WrittenReply) -> WrittenReply:
     return WrittenReply(approach=reply.approach, text=_one_line(drop_unstorable(scrub(reply.text))))
 
 
-def _fits(reply: WrittenReply, char_limit: int) -> bool:
-    return bool(reply.text) and x_weighted_length(reply.text) <= char_limit
+def _usable(replies: list[WrittenReply], char_limit: int) -> list[WrittenReply]:
+    """The cleaned replies that fit the account's limit, without repeats, in their order."""
+    usable: dict[str, WrittenReply] = {}
+    for reply in map(_cleaned, replies):
+        if reply.text and x_weighted_length(reply.text) <= char_limit:
+            usable.setdefault(reply.text.casefold(), reply)
+    return list(usable.values())
 
 
 async def _call[T: BaseModel](
@@ -104,11 +108,7 @@ async def write_reply_set(
             response_model=ReplyCandidates,
             model_calls=model_calls,
         )
-        candidates = [
-            candidate
-            for candidate in map(_cleaned, drafted.candidates)
-            if _fits(candidate, char_limit)
-        ]
+        candidates = _usable(drafted.candidates, char_limit)
         if not candidates:
             raise LLMError("No candidate reply was usable.")
         chosen = await _call(
@@ -125,9 +125,9 @@ async def write_reply_set(
             response_model=ChosenReplies,
             model_calls=model_calls,
         )
-        replies = [_cleaned(reply) for reply in chosen.replies]
-        if not all(_fits(reply, char_limit) for reply in replies):
-            raise LLMError("A reply was empty or exceeded the account's character limit.")
+        replies = _usable(chosen.replies, char_limit)[:MAX_REPLIES]
+        if not replies:
+            raise LLMError("Every reply was empty or exceeded the account's character limit.")
         return replies
     except LLMError:
         # Provider validation errors can include the generated text, which Replies never retain.

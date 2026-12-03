@@ -158,7 +158,7 @@ On an Instance that sells Plans, each post written, each round of feedback and e
 
 ## Replies
 
-Give your AI app a link to someone else's X post and ask for replies. The app opens the original post, gathers its text and author, looks at every image and video, and reads the quoted post and the thread above it. It can also read existing replies so yours adds something. It passes only this post's context, never your other posts or the author's. Pumpkit never fetches anything about the original post: the app passes what it gathered to `write_replies`, with your take when you gave one. You don't need a take: Pumpkit writes good replies to a post you have no view on, and the app doesn't ask you for one.
+Give your AI app a link to someone else's X post and ask for replies. The app opens the original post, gathers its text and author, looks at every image and video, and reads the quoted post and the thread above it. It can also read existing replies so yours adds something. It passes only this post's context, never other posts by the same author. Pumpkit never fetches anything about the original post: the app passes what it gathered to `write_replies`, with your take when you gave one. You don't need a take: Pumpkit writes good replies to a post you have no view on, and the app doesn't ask you for one.
 
 `write_replies` needs `original_post_text` and `original_post_author`. Its optional fields are `original_post_media`, `quoted_post`, `thread_above`, `replies_seen` and `user_take`. Media fields describe what the app saw; a link alone is not reply context.
 

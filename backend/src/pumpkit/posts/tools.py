@@ -110,16 +110,17 @@ async def write_replies(
     user_take: UserTake = None,
 ) -> WrittenRepliesToolResponse:
     """
-    Write up to three replies in the user's voice, each labelled with its approach and reach
-    warnings: only the ones that hold up, so there may be fewer. Open the original X post
-    yourself, never pass just its link: Pumpkit never fetches anything about it. Look at every
-    image, GIF and video and describe what each shows; read the quoted post and the thread above,
-    and optionally the replies under it. Pass only this post's context,
-    never other posts by the same author. Pass the user's take when they gave one, but don't ask
-    for one: replies need none. Show the replies with their approaches; the user posts their choice on X themselves. For different replies, call again with the same context and a user_take
-    saying what to change, rather than rewriting the replies yourself. Each successful call uses
-    one generation. Pumpkit stores neither the reply context nor the replies. The answer is
-    synchronous, with nothing to poll.
+    Write up to three replies in the user's voice, each labelled with its approach (react, ask,
+    add, disagree, share an experience or joke) and reach warnings: only the ones that hold up, so
+    there may be fewer. Open the original X post yourself, never pass just its link: Pumpkit never
+    fetches anything about it. Look at every image, GIF and video and describe what each shows;
+    read the quoted post and the thread above, and optionally the replies under it. Pass only this
+    post's context, never other posts by the same author. Pass the user's take when they gave one,
+    but don't ask for one: replies need none. Show the replies with their approaches; the user
+    posts their choice on X themselves. For different replies, call again with the same context and
+    a user_take saying what to change, rather than rewriting the replies yourself. Each successful
+    call uses one generation. Pumpkit stores neither the reply context nor the replies. The answer
+    is synchronous, with nothing to poll.
     """
     context = ReplyRequest(
         original_post_text=original_post_text,
