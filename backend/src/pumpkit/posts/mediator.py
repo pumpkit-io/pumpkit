@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass
 from datetime import datetime
 from typing import BinaryIO, Literal
@@ -28,12 +29,23 @@ from pumpkit.posts.media_files import PREVIEW_CONTENT_TYPE
 from pumpkit.posts.models import Brief, Idea, Post
 from pumpkit.posts.plan_calls import count_plan_call
 from pumpkit.posts.plans import Plan
-from pumpkit.posts.schemas import BriefResponse, PostResponse, RecentBriefsResponse
+from pumpkit.posts.reach_warnings import text_warnings
+from pumpkit.posts.schemas import (
+    BriefResponse,
+    PostResponse,
+    RecentBriefsResponse,
+    ReplyReachWarningResponse,
+    ReplyRequest,
+    ReplyResponse,
+    WrittenRepliesToolResponse,
+)
 from pumpkit.posts.version_writing import (
     char_limit_for,
     charge_generation,
+    charge_reply_generation,
     check_attempt_limit,
     check_generation_left,
+    generations_left,
     plan_response,
     post_still_writing,
     record_failed_attempt,
@@ -41,8 +53,9 @@ from pumpkit.posts.version_writing import (
 )
 from pumpkit.posts.writing.planning import call_planner
 from pumpkit.posts.writing.post_writing import write_planned_version
+from pumpkit.posts.writing.reply_writing import ReplyWritingError, write_reply_set
 from pumpkit.posts.writing.versions import WrittenVersion
-from pumpkit.posts.writing_state import WRITING, writing_state
+from pumpkit.posts.writing_state import WRITING, WRITING_TIMEOUT, writing_state
 
 # Where the User saves their Positioning.
 PERSONA_PAGE = "/persona"
@@ -439,3 +452,71 @@ async def open_media_file(
     # Ends the read transaction, so no connection stays held while the file streams.
     await db.commit()
     return StoredFile(file=await storage.open(key), content_type=content_type)
+
+
+async def write_replies(
+    db: AsyncSession, llm: LLM, user: User, context: ReplyRequest, clock: Clock
+) -> WrittenRepliesToolResponse:
+    user_id, now = user.id, clock()
+    await users_service.lock_user_id(db, user_id=user_id)
+    positioning = await positioning_service.get_positioning(db, user_id=user_id)
+    if positioning is None:
+        raise RefusedError("Set up your persona before writing a post.", fix_page=PERSONA_PAGE)
+    await check_attempt_limit(db, user_id=user_id, now=now)
+    await check_generation_left(db, user_id=user_id, now=now)
+    char_limit = await char_limit_for(db, user_id=user_id)
+    positioning_text = positioning.text
+    call = await service.record_reply_call(
+        db, user_id=user_id, succeeded=None, now=now, model_calls=[]
+    )
+    call_id = call.id
+    # Persist the reservation and release the User lock before waiting on the models.
+    await db.commit()
+    model_calls: list[dict] = []
+    try:
+        async with asyncio.timeout(WRITING_TIMEOUT.total_seconds()):
+            replies = await write_reply_set(
+                llm,
+                context=context.model_dump(),
+                positioning=positioning_text,
+                char_limit=char_limit,
+                model_calls=model_calls,
+            )
+        await users_service.lock_user_id(db, user_id=user_id)
+        if clock() - now >= WRITING_TIMEOUT:
+            raise ReplyWritingError("Writing replies timed out.")
+    except (Exception, asyncio.CancelledError) as error:
+        await users_service.lock_user_id(db, user_id=user_id)
+        await service.finish_reply_call(
+            db,
+            call_id=call_id,
+            succeeded=False,
+            model_calls=model_calls,
+            error="Writing replies failed.",
+        )
+        # A failed model call must keep its attempt record after the request rolls back.
+        await db.commit()
+        if isinstance(error, TimeoutError):
+            raise ReplyWritingError("Writing replies timed out.") from None
+        raise
+    call = await service.finish_reply_call(
+        db, call_id=call_id, succeeded=True, model_calls=model_calls
+    )
+    await charge_reply_generation(db, user_id=user_id, reply_call=call, now=now)
+    left = await generations_left(db, user_id=user_id, now=clock())
+    await db.commit()
+    posthog_client.capture("replies_written", distinct_id=user_id, properties={"reply_count": 5})
+    return WrittenRepliesToolResponse(
+        replies=[
+            ReplyResponse(
+                approach=reply.approach,
+                text=reply.text,
+                reach_warnings=[
+                    ReplyReachWarningResponse(code=warning.code, message=warning.message)
+                    for warning in text_warnings([reply.text], first_reply=False)
+                ],
+            )
+            for reply in replies
+        ],
+        generations_left=left,
+    )

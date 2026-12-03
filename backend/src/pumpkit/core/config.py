@@ -164,6 +164,7 @@ class Settings(BaseSettings):
     LLM_API_KEY: Optional[str] = None
     # The models the writing prompts were tuned against; each call can be re-pointed on its own.
     LLM_SKETCHING_MODEL: str = "openai/gpt-6.1-terra"
+    LLM_REPLYING_MODEL: str = "openai/gpt-6.1-terra"
     LLM_MERGING_MODEL: str = "openai/gpt-6.1-terra"
     LLM_HUMANIZING_MODEL: str = "openai/gpt-6.1-terra"
     LLM_REVISING_MODEL: str = "openai/gpt-6.1-terra"

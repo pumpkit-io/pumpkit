@@ -3,6 +3,8 @@ The fixed numbers of writing a Post. They live in code, not settings: the prompt
 against them, so changing one is a code change. The models are settings (`LLM_*_MODEL`).
 """
 
+from typing import Literal, get_args
+
 from pumpkit.posts.writing.post_replies import HookType
 
 # How many Parts a written Thread may have. The Thread prompts state it and a reply outside it
@@ -38,3 +40,10 @@ HOOK_TYPE_ROTATION: tuple[HookType, ...] = (
     "number_list",
     "callout",
 )
+
+ReplyApproach = Literal[
+    "add an insight", "share an experience", "push back", "ask a question", "reframe"
+]
+REPLY_APPROACHES: tuple[ReplyApproach, ...] = get_args(ReplyApproach)
+REPLY_CONTEXT_MAX_CHARS = 100_000
+REPLY_AUTHOR_MAX_CHARS = 1_000

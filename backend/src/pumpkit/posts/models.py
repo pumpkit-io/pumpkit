@@ -81,7 +81,8 @@ class ReplyCall(Base):
     )
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     called_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    succeeded: Mapped[bool] = mapped_column(Boolean)
+    # None reserves a Generation while the synchronous request is writing.
+    succeeded: Mapped[Optional[bool]] = mapped_column(Boolean)
     error: Mapped[Optional[str]] = mapped_column(Text)
     model_calls: Mapped[list[dict]] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
 
