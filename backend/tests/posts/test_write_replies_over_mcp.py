@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select
 
-from pumpkit.core.config import settings
+from pumpkit.core.config import Settings, settings
 from pumpkit.core.llm import LLMError
 from pumpkit.posts.models import ReplyCall
 from pumpkit.posts.writing.reply_writing import ReplySet
@@ -271,14 +271,16 @@ async def test_reply_models_use_the_configured_reply_and_humanizing_models(
     assert [call.model for call in fake_llm.calls] == ["reply-model", "humanizer-model"]
 
 
-async def test_unset_reply_model_follows_the_sketching_model(ready, mcp, fake_llm, monkeypatch):
-    monkeypatch.setattr(settings, "LLM_REPLYING_MODEL", None)
+async def test_unset_reply_model_uses_its_own_default(ready, mcp, fake_llm, monkeypatch):
+    monkeypatch.delenv("LLM_REPLYING_MODEL", raising=False)
+    configured = Settings()  # pyright: ignore[reportCallIssue]
+    monkeypatch.setattr(settings, "LLM_REPLYING_MODEL", configured.LLM_REPLYING_MODEL)
     monkeypatch.setattr(settings, "LLM_SKETCHING_MODEL", "my-sketch-model")
     monkeypatch.setattr(settings, "GENERATIONS_MONTHLY_CAP", None)
     fake_llm.replies = [_answer(), _answer()]
     result = await mcp.call_tool("write_replies", **CONTEXT)
     assert result["structuredContent"]["generations_left"] is None
-    assert fake_llm.calls[0].model == "my-sketch-model"
+    assert fake_llm.calls[0].model == "openai/gpt-6.1-terra"
 
 
 async def test_every_reply_is_scrubbed_before_and_after_the_humanizer(ready, mcp, fake_llm):
