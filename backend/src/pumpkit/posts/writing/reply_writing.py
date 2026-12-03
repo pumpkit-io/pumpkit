@@ -60,7 +60,7 @@ async def write_reply_set(
     try:
         written = await _call(
             llm,
-            model=settings.LLM_REPLYING_MODEL or settings.LLM_SKETCHING_MODEL,
+            model=settings.LLM_REPLYING_MODEL,
             messages=[
                 system_message(reply_prompt(char_limit)),
                 user_message(reply_user(context, positioning)),
