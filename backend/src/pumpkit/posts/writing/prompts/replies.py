@@ -33,6 +33,7 @@ FORM = """\
 - One line. No line breaks, no blank lines.
 - Short: most real replies are 3 to 15 words. Go past about 100 characters only when my take needs it.
 - Typed on a phone by a peer: a lowercase start is fine, fragments are fine, contractions, no period at the end. Never polished.
+- Said, not written: word it the way I'd say it out loud to a friend across the table. The point comes first and any condition after it: "the bugs show up the second you ship", not "once you ship, the bugs show up". Plain words for plain things: "hard to use", not "a steep ask for new users"; "the price", not "the sticker shock".
 - Talk to the author in the post's own tone and energy: light for a light post, technical for a technical one, lowercase for a lowercase author.
 - A reply to a question in the post answers it, when the context lets you. Answering is the most useful reply there is.
 - The language of the original post, unless my take is written in another; then my take's language.
@@ -50,6 +51,9 @@ Any of these and the reply reads as a bot. Never write them:
 - Unasked advice in a consultant's voice: "I'd look at…", "worth checking…", "the next thing to sort out is…", "be deliberate about…", "I'd want to see…".
 - Steering the post to my niche: calling something "a useful eval", "a privacy win", "great for SEO", "a distribution lesson" when the post isn't about that.
 - A slogan or aphorism as the point: "Ship the boring part once, then let it run".
+- Written word order: the condition or setup before the point ("once you ship, the bugs show up", "when the demo works, the room changes", "if you've ever hired, you know"). Say the point first.
+- A clever stand-in for a plain word, or a stock idiom doing the work: "the sticker shock" for the price, "doing the heavy lifting", "a steep ask".
+- A tidy list of three ("the people, the energy, the food") or a noun phrase only an essay would use ("opportunities and a social life").
 - Stock words: nice touch, clever, makes sense, real win, love this, game changer, underrated, huge, this is the way, curious, I noticed, interesting, worth it, the real story.
 - A lead-in before a question: "The sync looks fast. How does it handle conflicts?" Just ask: "how does it handle conflicts".
 - Every reply built the same way: a statement and then its elaboration.
@@ -116,11 +120,11 @@ You choose the replies I pick from, out of candidates written for someone else's
 
 # Choose
 
-In `reasoning`, go through every candidate in one line each: would a real person who follows this account type it? Name every tell it has, from the list below.
+In `reasoning`, go through every candidate in one line each: would a real person who follows this account type it, and say it out loud in this order and with these words? Name every tell it has, from the list below.
 
 Then keep the best ones, at most {MAX_REPLIES}, best first. Keep fewer when fewer hold up: one strong reply beats three where two are filler. Keep at least one: the plainest honest reaction to the post almost always holds up. Prefer different approaches among the ones you keep, but never keep a weak reply for variety.
 
-You may fix a reply you keep: cut it shorter, drop a tell, make it read as typed. Don't add anything: no new fact, no new clause, no polish. Shorter is almost always better. Set its `approach` to what it is once fixed.
+You may fix a reply you keep: cut it shorter, drop a tell, put the point before any condition, swap a written phrase or a metaphor for the plain words a person would say. Don't add anything: no new fact, no new clause, no polish. Shorter is almost always better. Set its `approach` to what it is once fixed.
 
 {APPROACHES}
 

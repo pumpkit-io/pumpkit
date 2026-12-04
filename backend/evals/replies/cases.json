@@ -186,6 +186,17 @@
         "original_post_text": "My job in the past 3 weeks has fully transitioned to building processes, guardrails, and verification systems for agents.\n\nBut I was still using frontier models (Opus/Astra) for most things.\n\nNext step is to have isolated areas with evals that allow switching to other models in some specific processes. Freely plug and swap, no vendor lock in.\n\nCan't believe this is now what i do after spending years learning software engineering 😂",
         "quoted_post": "@JeffBezos: Ergo is a new open model from Amazon. 1.1 trillion parameter mixture-of-experts model, 55 billion active parameters per token.\n\nFine-tune it, modify it, and build it into your commercial products. Run it on your hardware or on Bedrock. (1 of 4)"
       }
+    },
+    {
+      "id": "london-take-home-pay",
+      "source": "https://x.com/katarinaore/status/2128423042229457140",
+      "positioning": "bootstrapped_marketer",
+      "char_limit": 280,
+      "context": {
+        "original_post_author": "@katarinaore (Katarina), about 2k followers. Bio: Ex-investment banker turned founder scaling apps.",
+        "original_post_text": "Why so many people still love to work and live in London?\n\nIncluding myself...",
+        "quoted_post": "@ImLunaHey (luna): no text, only an image.\n\nMedia: a table titled 'UK take-home pay 2026/27' for England, Wales & Northern Ireland, income tax and employee National Insurance only. Rows from £20k to £250k gross salary with net per month, net per year, tax + NI per year and the share of salary kept: £20k keeps 89.6% (£1,493 a month), £60k keeps 75.6%, £100k keeps 68.6% (£5,713 a month), £150k-ish keeps about 61%, and £250k keeps 57.7% (£12,024 a month, £105,714 a year in tax and NI)."
+      }
     }
   ]
 }
