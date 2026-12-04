@@ -301,7 +301,7 @@ ThreadAbove = Annotated[
     Optional[str],
     Field(
         max_length=REPLY_CONTEXT_MAX_CHARS,
-        description="Read the thread above the original post; pass each post's author and text, oldest first.",
+        description="Read the thread the original post replies to; pass each post above it with its author and text, oldest first. Leave out the author's other posts.",
     ),
 ]
 RepliesSeen = Annotated[
@@ -315,7 +315,7 @@ UserTake = Annotated[
     Optional[str],
     Field(
         max_length=REPLY_CONTEXT_MAX_CHARS,
-        description="Pass the user's own take when they gave one, or what they want changed on another call.",
+        description="Pass the user's own take when they gave one, or what they want changed on another call. Leave it out otherwise: don't ask the user for one.",
     ),
 ]
 

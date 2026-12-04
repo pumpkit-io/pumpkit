@@ -8,7 +8,7 @@ from sqlalchemy import select
 from pumpkit.core.config import Settings, settings
 from pumpkit.core.llm import LLMError
 from pumpkit.posts.models import ReplyCall
-from pumpkit.posts.writing.reply_writing import ReplySet
+from pumpkit.posts.writing.reply_writing import ReplyCandidates
 from pumpkit.x_connection.x_publisher import XAccount
 from tests.mcp_client import error_text
 from tests.posts.test_generations_top_ups import _buy_top_up
@@ -29,7 +29,10 @@ async def test_reply_tool_tells_ai_apps_what_to_gather(subscribed, mcp):
     }
     for field in schema["properties"].values():
         assert field["description"]
-    assert "never fetches" in tool["description"]
+    description = " ".join(tool["description"].split())
+    assert "never fetches" in description
+    assert "up to three replies" in description
+    assert "never other posts by the same author" in description
 
 
 CONTEXT = {
@@ -41,19 +44,30 @@ CONTEXT = {
     "replies_seen": "@reader: This looks cleaner.",
     "user_take": "We tried this too; fewer controls made onboarding easier.",
 }
-APPROACHES = ["add an insight", "share an experience", "push back", "ask a question", "reframe"]
+APPROACHES = ["react", "ask", "joke"]
 
 
-def _answer(texts=None):
+def _candidates(texts=None):
+    texts = texts or [f"candidate reply {i}" for i in range(8)]
     return {
-        "reasoning": "Choose five useful approaches grounded in the context.",
+        "reasoning": "A launch post; a follower would react or ask.",
+        "candidates": [{"approach": "react", "text": text} for text in texts],
+    }
+
+
+def _chosen(texts=None):
+    texts = [f"a useful reply {i}" for i in range(3)] if texts is None else texts
+    return {
+        "reasoning": "Kept the ones a follower would type.",
         "replies": [
-            {"approach": approach, "text": text}
-            for approach, text in zip(
-                APPROACHES, texts or [f"A useful reply {i}." for i in range(5)], strict=True
-            )
+            {"approach": APPROACHES[index % len(APPROACHES)], "text": text}
+            for index, text in enumerate(texts)
         ],
     }
+
+
+def _answers():
+    return [_candidates(), _chosen()]
 
 
 @pytest.fixture
@@ -62,36 +76,79 @@ async def ready(subscribed, mcp, fixed_clock):
     assert result["isError"] is False
 
 
-async def test_reply_call_returns_five_scrubbed_replies_and_spends_one_generation(
+async def test_reply_call_returns_up_to_three_scrubbed_replies_and_spends_one_generation(
     ready, mcp, fake_llm, monkeypatch, fake_posthog
 ):
     monkeypatch.setattr(settings, "GENERATIONS_MONTHLY_CAP", 4)
     fake_llm.replies = [
-        _answer(),
-        _answer(
-            ["Share this post.", "A “clear” idea…", "Third reply.", "Fourth reply.", "Fifth reply."]
-        ),
+        _candidates(),
+        _chosen(["Share this post.", "a “clear” idea…", "third reply"]),
     ]
 
     result = await mcp.call_tool("write_replies", **CONTEXT)
 
     assert result["isError"] is False, result
     written = result["structuredContent"]
-    assert len(written["replies"]) == 5
     assert [reply["approach"] for reply in written["replies"]] == APPROACHES
-    assert written["replies"][1]["text"] == 'A "clear" idea...'
+    assert written["replies"][1]["text"] == 'a "clear" idea...'
     assert written["replies"][0]["reach_warnings"][0]["code"] == "share_ask"
     assert written["replies"][2]["reach_warnings"] == []
     assert written["generations_left"] == 3
     usage = (await mcp.call_tool("get_usage"))["structuredContent"]
     assert usage["allowance"]["generations"]["used"] == 1
     assert len(fake_llm.calls) == 2
-    messages = str(fake_llm.calls[0].messages)
-    for value in CONTEXT.values():
-        assert value in messages
-    assert "I build small products for founders." in messages
-    assert "280" in messages
+    for call in fake_llm.calls:
+        messages = str(call.messages)
+        for value in CONTEXT.values():
+            assert value in messages
+        assert "I build small products for founders." in messages
+        assert "280" in messages
     assert fake_posthog.events("replies_written")
+
+
+async def test_reply_call_keeps_only_the_replies_the_select_call_keeps(ready, mcp, fake_llm):
+    fake_llm.replies = [_candidates(), _chosen(["the one that holds up"])]
+    result = await mcp.call_tool("write_replies", **CONTEXT)
+    assert result["isError"] is False, result
+    assert [reply["text"] for reply in result["structuredContent"]["replies"]] == [
+        "the one that holds up"
+    ]
+
+
+async def test_unusable_and_repeated_replies_are_dropped_and_at_most_three_kept(
+    ready, mcp, fake_llm
+):
+    chosen = _chosen()
+    chosen["replies"] = [
+        {"approach": "react", "text": "x" * 281},
+        {"approach": "react", "text": "first"},
+        {"approach": "joke", "text": "First"},
+        {"approach": "ask", "text": "second?"},
+        {"approach": "ask", "text": "third?"},
+        {"approach": "react", "text": "fourth"},
+    ]
+    fake_llm.replies = [_candidates(), chosen]
+    result = await mcp.call_tool("write_replies", **CONTEXT)
+    assert result["isError"] is False, result
+    assert [reply["text"] for reply in result["structuredContent"]["replies"]] == [
+        "first",
+        "second?",
+        "third?",
+    ]
+
+
+async def test_every_reply_is_one_line(ready, mcp, fake_llm):
+    fake_llm.replies = [
+        _candidates(),
+        _chosen(["the fingers are clean\n\nhow about hair", "wait what?\nhow", "すごい\n次は何"]),
+    ]
+    result = await mcp.call_tool("write_replies", **CONTEXT)
+    assert result["isError"] is False, result
+    assert [reply["text"] for reply in result["structuredContent"]["replies"]] == [
+        "the fingers are clean. how about hair",
+        "wait what? how",
+        "すごい 次は何",
+    ]
 
 
 @pytest.mark.parametrize("field", ["original_post_text", "original_post_author"])
@@ -125,21 +182,19 @@ async def test_reply_call_checks_generation_room_before_writing(ready, mcp, fake
     assert fake_llm.calls == []
 
 
-@pytest.mark.parametrize("failure", ["provider", "short", "humanizer", "long"])
+@pytest.mark.parametrize("failure", ["provider", "none_kept", "select", "long"])
 async def test_failed_reply_call_uses_no_generation_and_retains_no_text(
     ready, mcp, fake_llm, db, failure, monkeypatch
 ):
     monkeypatch.setattr(settings, "GENERATIONS_MONTHLY_CAP", 4)
-    bad = _answer()
-    bad["replies"] = bad["replies"][:4]
     if failure == "provider":
         fake_llm.replies = [LLMError("private original post text from provider")]
-    elif failure == "short":
-        fake_llm.replies = [bad]
-    elif failure == "humanizer":
-        fake_llm.replies = [_answer(), LLMError("private humanizer text")]
+    elif failure == "none_kept":
+        fake_llm.replies = [_candidates(), _chosen([])]
+    elif failure == "select":
+        fake_llm.replies = [_candidates(), LLMError("private select text")]
     else:
-        fake_llm.replies = [_answer(["x" * 281] * 5)]
+        fake_llm.replies = [_candidates(), _chosen(["x" * 281])]
 
     result = await mcp.call_tool("write_replies", **CONTEXT)
 
@@ -150,16 +205,16 @@ async def test_failed_reply_call_uses_no_generation_and_retains_no_text(
     assert len(calls) == 1
     assert calls[0].succeeded is False
     assert calls[0].error == "Writing replies failed."
-    assert len(calls[0].model_calls) == (2 if failure == "humanizer" else 1)
+    assert len(calls[0].model_calls) == (1 if failure == "provider" else 2)
     for value in CONTEXT.values():
         assert value not in str(calls[0].__dict__)
-    fake_llm.replies = [_answer(), _answer()]
+    fake_llm.replies = _answers()
     retried = await mcp.call_tool("write_replies", **CONTEXT)
     assert retried["isError"] is False, retried
 
 
 async def test_reply_success_records_usage_but_neither_context_nor_text(ready, mcp, fake_llm, db):
-    fake_llm.replies = [_answer(), _answer()]
+    fake_llm.replies = _answers()
     assert (await mcp.call_tool("write_replies", **CONTEXT))["isError"] is False
     [call] = (await db.scalars(select(ReplyCall))).all()
     assert call.succeeded is True
@@ -169,7 +224,7 @@ async def test_reply_success_records_usage_but_neither_context_nor_text(ready, m
         assert model_call["usage"]["total_tokens"] == 120
     persisted = str(call.__dict__)
     assert all(value not in persisted for value in CONTEXT.values())
-    assert "A useful reply" not in persisted
+    assert "a useful reply" not in persisted
 
 
 async def test_reply_calls_share_the_hourly_attempt_limit(ready, mcp, fake_llm, monkeypatch):
@@ -192,7 +247,7 @@ async def test_reply_success_spends_a_top_up_after_the_allowance(
     await db.commit()
     await _buy_top_up(client, fake_billing, "cs_reply_tool", fixed_clock())
     for _ in range(5):
-        fake_llm.replies = [_answer(), _answer()]
+        fake_llm.replies = _answers()
         assert (await mcp.call_tool("write_replies", **CONTEXT))["isError"] is False
     usage = (await mcp.call_tool("get_usage"))["structuredContent"]["allowance"]
     assert usage["generations"] == {"limit": 4, "used": 4, "left": 0}
@@ -206,8 +261,8 @@ async def test_an_in_flight_reply_holds_room_for_replies_and_posts(
     planned = (await mcp.call_tool("plan_posts", brief="Ship smaller editors"))["structuredContent"]
     fake_llm.calls.clear()
     held = asyncio.Event()
-    fake_llm.held[ReplySet] = held
-    fake_llm.replies = [_answer(), _answer()]
+    fake_llm.held[ReplyCandidates] = held
+    fake_llm.replies = _answers()
     first = asyncio.create_task(mcp.call_tool("write_replies", **CONTEXT))
     try:
         async with asyncio.timeout(3):
@@ -241,7 +296,7 @@ async def test_an_abandoned_reply_reservation_expires(
         )
     )
     await db.commit()
-    fake_llm.replies = [_answer(), _answer()]
+    fake_llm.replies = _answers()
     result = await mcp.call_tool("write_replies", **CONTEXT)
     assert result["isError"] is False, result
 
@@ -251,49 +306,55 @@ async def test_a_reply_that_outlives_its_reservation_uses_no_generation(
 ):
     def late(_):
         fixed_clock.advance(timedelta(minutes=16))
-        return _answer()
+        return _candidates()
 
-    fake_llm.standing[ReplySet] = late
+    fake_llm.standing[ReplyCandidates] = late
+    fake_llm.replies = [_chosen()]
     result = await mcp.call_tool("write_replies", **CONTEXT)
     assert result["isError"] is True
     usage = (await mcp.call_tool("get_usage"))["structuredContent"]
     assert usage["allowance"]["generations"]["used"] == 0
 
 
-async def test_reply_models_use_the_configured_reply_and_humanizing_models(
+async def test_reply_models_use_the_configured_reply_and_select_models(
     ready, mcp, fake_llm, monkeypatch
 ):
     monkeypatch.setattr(settings, "LLM_REPLYING_MODEL", "reply-model")
-    monkeypatch.setattr(settings, "LLM_HUMANIZING_MODEL", "humanizer-model")
-    fake_llm.replies = [_answer(), _answer()]
+    monkeypatch.setattr(settings, "LLM_REPLY_SELECTING_MODEL", "select-model")
+    fake_llm.replies = _answers()
     result = await mcp.call_tool("write_replies", **CONTEXT)
     assert result["isError"] is False
-    assert [call.model for call in fake_llm.calls] == ["reply-model", "humanizer-model"]
+    assert [call.model for call in fake_llm.calls] == ["reply-model", "select-model"]
 
 
 async def test_unset_reply_model_uses_its_own_default(ready, mcp, fake_llm, monkeypatch):
     monkeypatch.delenv("LLM_REPLYING_MODEL", raising=False)
+    monkeypatch.delenv("LLM_REPLY_SELECTING_MODEL", raising=False)
     configured = Settings()  # pyright: ignore[reportCallIssue]
     monkeypatch.setattr(settings, "LLM_REPLYING_MODEL", configured.LLM_REPLYING_MODEL)
+    monkeypatch.setattr(settings, "LLM_REPLY_SELECTING_MODEL", configured.LLM_REPLY_SELECTING_MODEL)
     monkeypatch.setattr(settings, "LLM_SKETCHING_MODEL", "my-sketch-model")
     monkeypatch.setattr(settings, "GENERATIONS_MONTHLY_CAP", None)
-    fake_llm.replies = [_answer(), _answer()]
+    fake_llm.replies = _answers()
     result = await mcp.call_tool("write_replies", **CONTEXT)
     assert result["structuredContent"]["generations_left"] is None
-    assert fake_llm.calls[0].model == "openai/gpt-6.1-terra"
+    assert [call.model for call in fake_llm.calls] == ["openai/gpt-6.1-terra"] * 2
 
 
-async def test_every_reply_is_scrubbed_before_and_after_the_humanizer(ready, mcp, fake_llm):
+async def test_every_reply_is_scrubbed_before_and_after_the_select_call(ready, mcp, fake_llm):
     fake_llm.replies = [
-        _answer([f"“Sketch {i}”…" for i in range(5)]),
-        _answer([f"“Final {i}”…" for i in range(5)]),
+        _candidates([f"“Draft {i}”…" for i in range(8)] + ["x" * 281]),
+        _chosen([f"“Final {i}”…" for i in range(3)]),
     ]
     result = await mcp.call_tool("write_replies", **CONTEXT)
     assert result["isError"] is False
-    humanizer_input = json.loads(fake_llm.calls[1].messages[1]["content"])
-    assert [reply["text"] for reply in humanizer_input] == [f'"Sketch {i}"...' for i in range(5)]
+    select_input = json.loads(fake_llm.calls[1].messages[1]["content"])
+    assert [reply["text"] for reply in select_input["candidates"]] == [
+        f'"Draft {i}"...' for i in range(8)
+    ]
+    assert select_input["user_take"] == CONTEXT["user_take"]
     assert [reply["text"] for reply in result["structuredContent"]["replies"]] == [
-        f'"Final {i}"...' for i in range(5)
+        f'"Final {i}"...' for i in range(3)
     ]
 
 
@@ -302,7 +363,7 @@ async def test_reply_character_limit_follows_the_x_account(
 ):
     fake_x_publisher.account = XAccount(user_id="1001", handle="ada", subscription_type="Premium")
     await connect_x()
-    fake_llm.replies = [_answer(["a" * 300] * 5), _answer(["a" * 300] * 5)]
+    fake_llm.replies = [_candidates(["a" * 300] * 8), _chosen(["a" * 300] * 3)]
     result = await mcp.call_tool("write_replies", **CONTEXT)
     assert result["isError"] is False, result
     assert "25000" in str(fake_llm.calls[0].messages)
@@ -312,9 +373,9 @@ async def test_in_flight_reply_already_counts_toward_the_hourly_limit(
     ready, mcp, fake_llm, monkeypatch
 ):
     monkeypatch.setattr("pumpkit.posts.version_writing.VERSION_ATTEMPTS_PER_WINDOW", 1)
-    fake_llm.replies = [_answer(), _answer()]
+    fake_llm.replies = _answers()
     held = asyncio.Event()
-    fake_llm.held[ReplySet] = held
+    fake_llm.held[ReplyCandidates] = held
     first = asyncio.create_task(mcp.call_tool("write_replies", **CONTEXT))
     try:
         async with asyncio.timeout(3):
