@@ -26,11 +26,16 @@ from pumpkit.billing.gateway import (
 from pumpkit.billing.mediator.checkout import (
     create_checkout_session,
     create_top_up_checkout,
-    dispatch_paid_signup,
     ensure_stripe_customer,
 )
+from pumpkit.billing.mediator.paid_signup_requests import (
+    create_paid_signup,
+    lookup_paid_signup,
+    preview_paid_signup,
+    recover_paid_signup,
+)
 from pumpkit.billing.mediator.plan_catalog import list_plans
-from pumpkit.billing.models import Coupon, CouponOperation, PaidSignup, PlanChange, TopUp
+from pumpkit.billing.models import Coupon, CouponOperation, PlanChange, TopUp
 from pumpkit.billing.schemas import (
     BillingMeResponse,
     BillingPortalResponse,
@@ -39,9 +44,6 @@ from pumpkit.billing.schemas import (
     CouponRedemptionRequest,
     CouponRedemptionResponse,
     FreeAccessCoverageResponse,
-    PaidSignupPreviewResponse,
-    PaidSignupRequest,
-    PaidSignupResponse,
     PlanChangePreviewResponse,
     PlanChangeRequest,
     PlanChangeResponse,
@@ -320,7 +322,7 @@ async def handle_webhook(
         if user:
             operations = await paid_signups.pending(db, user_id=user.id)
             for signup in operations:
-                await _recover_paid_signup(db, gateway, user=user, operation=signup, clock=clock)
+                await recover_paid_signup(db, gateway, user=user, operation=signup, clock=clock)
     for top_up in added:
         if as_utc(top_up.expires_at) > now:
             posthog_client.capture("top_up_added", distinct_id=top_up.user_id)
@@ -623,133 +625,6 @@ async def cancel_renewal(
         )
     await db.commit()
     return await get_billing_me(db, user, now=clock())
-
-
-async def preview_paid_signup(
-    db: AsyncSession, gateway: BillingGateway, user: User, *, plan_key: str, clock: Clock
-) -> PaidSignupPreviewResponse:
-    user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-    return await paid_signups.preview(db, gateway, user=user, plan_key=plan_key, now=clock())
-
-
-async def create_paid_signup(
-    db: AsyncSession,
-    gateway: BillingGateway,
-    user: User,
-    *,
-    request: PaidSignupRequest,
-    clock: Clock,
-) -> PaidSignupResponse:
-    user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-    try:
-        operation = await paid_signups.find(db, user_id=user.id, operation_id=request.operation_id)
-    except NotFoundError:
-        purchase_availability.require_purchases_available(user)
-        operation = await paid_signups.prepare(db, gateway, user=user, request=request, now=clock())
-        # Accepted plan, date and paid consent must survive every subsequent provider write.
-        await db.commit()
-    if (
-        operation.revision_digest
-        != hashlib.sha256(request.revision.get_secret_value().encode()).hexdigest()
-    ):
-        raise ConflictError("This signup identifier belongs to another offer. Check its status.")
-    return await _recover_paid_signup(db, gateway, user=user, operation=operation, clock=clock)
-
-
-async def lookup_paid_signup(
-    db: AsyncSession,
-    gateway: BillingGateway,
-    user: User,
-    *,
-    operation_id: str,
-    clock: Clock,
-    cancel: bool = False,
-) -> PaidSignupResponse:
-    user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-    operation = await paid_signups.find(db, user_id=user.id, operation_id=operation_id)
-    return await _recover_paid_signup(
-        db, gateway, user=user, operation=operation, clock=clock, cancel=cancel
-    )
-
-
-async def _recover_paid_signup(
-    db: AsyncSession,
-    gateway: BillingGateway,
-    *,
-    user: User,
-    operation: PaidSignup,
-    clock: Clock,
-    cancel: bool = False,
-) -> PaidSignupResponse:
-    user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-    operation = await paid_signups.find(db, user_id=user.id, operation_id=operation.operation_id)
-    if cancel and operation.cancel_requested_at is None:
-        operation.cancel_requested_at = clock()
-        # Cancellation intent must outlive provider reads and any still-running remote creation.
-        await db.commit()
-        user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-        operation = await paid_signups.find(
-            db, user_id=user.id, operation_id=operation.operation_id
-        )
-    if operation.status == "pending" and not operation.customer_id:
-        if cancel:
-            answer = paid_signups.refuse(
-                operation,
-                now=clock(),
-                detail="Paid signup cancelled. Your free access is unchanged.",
-            )
-            await db.commit()
-            return answer
-        try:
-            if not user.stripe_customer_id:
-                customers = await gateway.find_user_customers(user_id=user.id)
-                if len(customers) > 1:
-                    raise BillingProviderError("Multiple attributed signup customers need review")
-                if customers:
-                    await users_service.set_stripe_customer_id(db, user, customers[0])
-            customer_id = await ensure_stripe_customer(db, gateway, user)
-        except BillingProviderError:
-            operation.detail = "Your billing customer is being confirmed. Retry your signup status."
-            await db.commit()
-            return paid_signups.response(operation)
-        user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-        operation = await paid_signups.find(
-            db, user_id=user.id, operation_id=operation.operation_id
-        )
-        if operation.status != "pending":
-            return paid_signups.response(operation)
-        operation.customer_id = customer_id
-        # Recovery must retain the customer before its Checkout can start a Subscription independently.
-        await db.commit()
-        user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-    operation = await paid_signups.find(db, user_id=user.id, operation_id=operation.operation_id)
-    answer = await paid_signups.reconcile(
-        db,
-        gateway,
-        user=user,
-        operation=operation,
-        clock=clock,
-        cancel=cancel,
-        create_checkout=lambda: dispatch_paid_signup(
-            db, gateway, user=user, operation=operation, clock=clock
-        ),
-    )
-    if (
-        operation.status == "pending"
-        and operation.cancel_requested_at is not None
-        and operation.subscription_id is not None
-    ):
-        # Retain earned coverage and recoverable cancellation before a provider mutation can outlive its response.
-        await db.commit()
-        user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-        operation = await paid_signups.find(
-            db, user_id=user.id, operation_id=operation.operation_id
-        )
-        answer = await paid_signups.reconcile(
-            db, gateway, user=user, operation=operation, clock=clock, cancel_dispatch=True
-        )
-    await db.commit()
-    return answer
 
 
 async def preview_plan_change(
