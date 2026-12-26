@@ -2,24 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { storageKey } from '@/lib/storage';
 import { errorCode, errorMessage, errorStatus } from '@/services/apiErrors';
 import { billingService, type PaidSignup, type PaidSignupRequest } from '@/services/billingService';
+import { readSavedRequest } from './savedRequest';
 
 function savedRequest(): PaidSignupRequest | null {
-  try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(storageKey('paid-signup')) ?? 'null');
-    if (!value || typeof value !== 'object') return null;
-    const request = value as PaidSignupRequest;
-    return typeof request.operationId === 'string' &&
+  return readSavedRequest<PaidSignupRequest>(
+    'paid-signup',
+    (request) =>
+      typeof request.operationId === 'string' &&
       typeof request.revision === 'string' &&
       (request.termsVersion === null || typeof request.termsVersion === 'string') &&
       typeof request.acceptedTerms === 'boolean' &&
       typeof request.requestedImmediateStart === 'boolean' &&
       typeof request.approvedSpecificClauses === 'boolean' &&
-      (request.language === 'en' || request.language === 'it')
-      ? request
-      : null;
-  } catch {
-    return null;
-  }
+      (request.language === 'en' || request.language === 'it'),
+  );
 }
 
 export function usePaidSignup(accountOperationId?: string | null) {

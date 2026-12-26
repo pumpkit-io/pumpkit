@@ -6,25 +6,19 @@ import {
   type CouponRedemptionRequest,
 } from '@/services/billingService';
 import { storageKey } from '@/lib/storage';
+import { readSavedRequest } from './savedRequest';
 
 function savedRequest(): CouponRedemptionRequest | null {
-  try {
-    const value: unknown = JSON.parse(
-      sessionStorage.getItem(storageKey('coupon-redemption')) ?? 'null',
-    );
-    if (!value || typeof value !== 'object') return null;
-    const request = value as CouponRedemptionRequest;
-    return typeof request.operationId === 'string' &&
+  return readSavedRequest<CouponRedemptionRequest>(
+    'coupon-redemption',
+    (request) =>
+      typeof request.operationId === 'string' &&
       typeof request.revision === 'string' &&
       (request.termsVersion === null || typeof request.termsVersion === 'string') &&
       typeof request.acceptedTerms === 'boolean' &&
       typeof request.approvedSpecificClauses === 'boolean' &&
-      (request.language === 'en' || request.language === 'it')
-      ? request
-      : null;
-  } catch {
-    return null;
-  }
+      (request.language === 'en' || request.language === 'it'),
+  );
 }
 
 export function useCouponRedemption(onConflict: () => void, operationId?: string | null) {
