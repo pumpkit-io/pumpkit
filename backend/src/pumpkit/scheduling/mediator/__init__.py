@@ -20,11 +20,8 @@ import pumpkit.x_connection.service as x_connections_service
 from pumpkit.auth.models import User
 from pumpkit.auth.service.sessions import may_hold_session
 from pumpkit.authors.x_reader import XReader
-from pumpkit.billing.allowance import COUNT_NOUNS, check_publishes_before_end
 from pumpkit.billing.dependencies import SUBSCRIPTION_NEEDED
-from pumpkit.billing.models import AllowanceCount
 from pumpkit.core.background import TaskRegistry
-from pumpkit.core.config import settings
 from pumpkit.core.errors import (
     AppError,
     ConflictError,
@@ -68,6 +65,7 @@ from pumpkit.scheduling.mediator.responses import (
     warning_responses,
     x_post_url,
 )
+from pumpkit.scheduling.mediator.usage import check_x_posts_room, get_usage
 from pumpkit.scheduling.mediator.x_connection import (
     X_CONNECTION_PAGE,
     complete_x_authorization,
@@ -91,7 +89,6 @@ from pumpkit.scheduling.rules import (
     ToProfile,
 )
 from pumpkit.scheduling.schemas import (
-    AllowanceUsageResponse,
     BriefDetailResponse,
     BriefPostDetailResponse,
     IdeaDetailResponse,
@@ -103,10 +100,7 @@ from pumpkit.scheduling.schemas import (
     ReachWarningsResponse,
     ScheduledPostSavedResponse,
     ScheduledPostSummaryResponse,
-    TopUpUsageResponse,
     UploadedMediaResponse,
-    UsageCountResponse,
-    UsageResponse,
 )
 from pumpkit.scheduling.top_up_charges import rebalance_top_ups
 from pumpkit.x_connection.x_length import x_post_max_chars
@@ -159,127 +153,6 @@ __all__ = [
 
 # Under the API URL; what follows it is a one-time upload link's token.
 UPLOAD_LINKS_PATH = "/media-uploads"
-
-
-def _growing(
-    needed: rules.XPosts, before: Optional[rules.XPosts], caps: dict[AllowanceCount, Optional[int]]
-) -> dict[AllowanceCount, int]:
-    """The capped counts the change adds to: all it needs when new or moving, else what grows."""
-    return {
-        count: cap
-        for count, cap in caps.items()
-        if cap is not None and (before is None or getattr(needed, count) > getattr(before, count))
-    }
-
-
-async def check_x_posts_room(
-    db: AsyncSession,
-    *,
-    user_id: str,
-    publish_at: datetime,
-    parts: list[str],
-    now: Optional[datetime] = None,
-    excluding_id: Optional[str] = None,
-    before: Optional[rules.XPosts] = None,
-) -> None:
-    """
-    Room for `parts` as X posts and link posts publishing at `publish_at`: where Plans are sold,
-    in its Allowance period, then the Top-ups, with every post in the period charged afresh; else
-    in its UTC calendar month. Pass `excluding_id` when changing an existing one, so it doesn't
-    count itself, and `before`, what it used, when it stays in place, so only what grows is
-    checked. A new or moved one must publish before a cancelled Subscription ends.
-    """
-    needed = rules.x_posts_in(parts)
-    if billing_service.sells_plans():
-        allowance = await billing_service.get_allowance(
-            db, user_id=user_id, moment=publish_at, now=now
-        )
-        if allowance is None:
-            return
-        if before is None:
-            check_publishes_before_end(allowance, publish_at)
-        growing = _growing(
-            needed,
-            before,
-            {"x_posts": allowance.limits.x_posts, "link_x_posts": allowance.limits.link_x_posts},
-        )
-        if growing:
-            await top_up_charges.check_room(
-                db,
-                user_id=user_id,
-                allowance=allowance,
-                publish_at=publish_at,
-                needed=needed,
-                limits=growing,
-                changing_id=excluding_id,
-                now=now,
-            )
-        return
-    caps: dict[AllowanceCount, Optional[int]] = {
-        "x_posts": settings.X_POSTS_MONTHLY_CAP,
-        "link_x_posts": settings.X_LINK_POSTS_MONTHLY_CAP,
-    }
-    start, end = rules.month_bounds(publish_at)
-    used = await service.x_posts_used_between(
-        db,
-        user_id=user_id,
-        start=start,
-        end=end,
-        excluding=[excluding_id] if excluding_id is not None else (),
-    )
-    for count, cap in _growing(needed, before, caps).items():
-        rules.check_month_has_room(
-            getattr(used, count),
-            adding=getattr(needed, count),
-            cap=cap,
-            moment=publish_at,
-            noun=COUNT_NOUNS[count],
-        )
-
-
-def _usage_count(limit: Optional[int], used: int) -> UsageCountResponse:
-    return UsageCountResponse(
-        limit=limit, used=used, left=None if limit is None else max(0, limit - used)
-    )
-
-
-async def get_usage(
-    db: AsyncSession, user: User, at: datetime, now: Optional[datetime] = None
-) -> UsageResponse:
-    """The User's usage in the Allowance period holding `at`, with the Top-ups unexpired then."""
-    at = as_utc(at)
-    allowance = await billing_service.get_allowance(db, user_id=user.id, moment=at, now=now)
-    if allowance is None:
-        return UsageResponse(allowance=None)
-    period = allowance.period
-    used = await service.x_posts_used_between(
-        db, user_id=user.id, start=period.start, end=period.end
-    )
-    generations = await posts_service.count_versions_between(
-        db, user_id=user.id, start=period.start, end=period.end
-    )
-    return UsageResponse(
-        allowance=AllowanceUsageResponse(
-            trial=period.trial,
-            resets_at=period.end,
-            resets_on_day=period.reset_day,
-            generations=_usage_count(allowance.limits.generations, generations),
-            x_posts=_usage_count(allowance.limits.x_posts, used.x_posts),
-            link_x_posts=_usage_count(allowance.limits.link_x_posts, used.link_x_posts),
-            way_out=allowance.way_out,
-            top_ups=[
-                TopUpUsageResponse(
-                    generations_left=top_up.left_or_none("generations"),
-                    x_posts_left=top_up.left_or_none("x_posts"),
-                    link_x_posts_left=top_up.left_or_none("link_x_posts"),
-                    expires_at=top_up.expires_at,
-                )
-                for top_up in await billing_service.top_up_balances(db, user_id=user.id, moment=at)
-                if top_up.has_left()
-            ],
-            may_buy_top_up=allowance.way_out == "top_up",
-        )
-    )
 
 
 async def create_scheduled_post(
