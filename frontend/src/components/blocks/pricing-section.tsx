@@ -7,6 +7,7 @@ import type { PlanCatalogState } from '@/components/blocks/use-plan-catalog';
 import type { Plan, PlanCatalog } from '@/services/billingService';
 import { OfferLineContent } from '@/features/billing/OfferLineContent';
 import { offerLines, trialLine } from '@/features/billing/planOffer';
+import { billingPeriod, isBilledEvery, savingPercent } from '@/features/billing/planPrice';
 import { track } from '@/lib/analytics';
 import { formatPrice } from '@/lib/money';
 import { useOnceVisible } from '@/lib/useOnceVisible';
@@ -19,36 +20,22 @@ interface PlanPair {
   annual: Plan;
 }
 
-const isEvery = (plan: Plan, interval: string) =>
-  plan.interval === interval && plan.intervalCount === 1;
-
 /** The monthly and the annual Plan, when the catalogue holds exactly those two. */
 function monthlyAndAnnual(plans: Plan[]): PlanPair | null {
-  const monthly = plans.filter((plan) => isEvery(plan, 'month'));
-  const annual = plans.filter((plan) => isEvery(plan, 'year'));
+  const monthly = plans.filter((plan) => isBilledEvery(plan, 'month'));
+  const annual = plans.filter((plan) => isBilledEvery(plan, 'year'));
   if (plans.length !== 2 || monthly.length !== 1 || annual.length !== 1) return null;
   return { monthly: monthly[0], annual: annual[0] };
 }
 
-/** What a year of the annual Plan saves over twelve months of the monthly one, in whole percent. */
-function savingPercent({ monthly, annual }: PlanPair): number | null {
-  if (monthly.currency !== annual.currency) return null;
-  const percent = Math.round((1 - annual.amount / (12 * monthly.amount)) * 100);
-  return percent > 0 ? percent : null;
-}
-
 /** "€19 a month", "€190 a year" or "€24 every 3 months". */
 function PriceLine({ plan }: { plan: Plan }) {
-  const every =
-    plan.intervalCount === 1
-      ? `a ${plan.interval}`
-      : `every ${plan.intervalCount} ${plan.interval}s`;
   return (
     <p className="text-base leading-relaxed text-muted-foreground">
       <span className="text-[2.625rem] font-semibold leading-tight tracking-tight text-foreground">
         {formatPrice(plan.amount, plan.currency)}
       </span>{' '}
-      {every}
+      {plan.intervalCount === 1 ? 'a' : 'every'} {billingPeriod(plan.interval, plan.intervalCount)}
     </p>
   );
 }
@@ -157,7 +144,13 @@ function PricingCard({ catalog }: { catalog: PlanCatalog }) {
 
   return (
     <div className="mt-10 flex flex-col items-center gap-6">
-      {pair && <IntervalToggle value={interval} saving={savingPercent(pair)} onChange={choose} />}
+      {pair && (
+        <IntervalToggle
+          value={interval}
+          saving={savingPercent(pair.annual, pair.monthly)}
+          onChange={choose}
+        />
+      )}
       <div
         ref={cardRef}
         className="relative w-full max-w-md rounded-2xl border border-border bg-card p-6 text-left shadow-panel sm:p-8"
