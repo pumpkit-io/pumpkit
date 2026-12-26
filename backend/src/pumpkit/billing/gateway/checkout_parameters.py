@@ -8,6 +8,9 @@ from stripe.params.checkout import SessionCreateParams as CheckoutSessionCreateP
 
 from pumpkit.core.config import BILLING_PAGE, settings
 
+# Marks the Checkouts that buy a Top-up among a customer's Checkouts.
+TOP_UP_METADATA = {"pumpkit_purchase": "top_up"}
+
 
 def checkout_parameters(
     *,
@@ -98,10 +101,6 @@ def legacy_paid_signup_parameters_match(
         return parameters == expected
     except (KeyError, TypeError, ValueError):
         return False
-
-
-# Marks the Checkouts that buy a Top-up among a customer's Checkouts.
-TOP_UP_METADATA = {"pumpkit_purchase": "top_up"}
 
 
 def seller_params(managed: Optional[bool] = None) -> CheckoutSessionCreateParams:
