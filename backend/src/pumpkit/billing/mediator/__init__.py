@@ -1,6 +1,5 @@
 import asyncio
 import hashlib
-from dataclasses import asdict
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Optional
 
@@ -19,25 +18,20 @@ from pumpkit.billing import (
     purchase_availability,
     service,
 )
-from pumpkit.billing.allowance import (
-    SETTINGS_PAGE,
-    limits,
-    sells_top_ups,
-    top_up_pack,
-)
+from pumpkit.billing.allowance import SETTINGS_PAGE
 from pumpkit.billing.gateway import (
     BillingGateway,
     BillingProviderError,
     CheckoutNotCreated,
     CheckoutOutcomeUnknown,
     CheckoutSession,
-    OneOffPrice,
     PaidSignupCheckout,
     SubscriptionState,
     WebhookEvent,
     WebhookSignatureError,
     checkout_parameters,
 )
+from pumpkit.billing.mediator.plan_catalog import list_plans, top_up_price
 from pumpkit.billing.models import Coupon, CouponOperation, PaidSignup, PlanChange, TopUp
 from pumpkit.billing.schemas import (
     BillingMeResponse,
@@ -49,19 +43,14 @@ from pumpkit.billing.schemas import (
     CouponRedemptionRequest,
     CouponRedemptionResponse,
     FreeAccessCoverageResponse,
-    OfferedAllowanceResponse,
-    OfferedTrialResponse,
     PaidSignupPreviewResponse,
     PaidSignupRequest,
     PaidSignupResponse,
     PlanChangePreviewResponse,
     PlanChangeRequest,
     PlanChangeResponse,
-    PlanResponse,
-    PlansListResponse,
     TermsAcceptanceRequest,
     TopUpCheckoutRequest,
-    TopUpOfferResponse,
 )
 from pumpkit.billing.terms import TERMS_VERSION
 from pumpkit.core.analytics import posthog_client
@@ -78,6 +67,29 @@ from pumpkit.core.logging import logger
 from pumpkit.core.rate_limit import hit_user_limit
 from pumpkit.core.schemas import LinkToolResponse
 from pumpkit.core.time import Clock, as_utc, system_clock
+
+__all__ = [
+    "FirstChargeFailed",
+    "FirstChargeNeedsAuthentication",
+    "cancel_renewal",
+    "create_billing_portal_session",
+    "create_checkout_session",
+    "create_paid_signup",
+    "create_plan_change",
+    "create_top_up_checkout",
+    "get_billing_me",
+    "handle_webhook",
+    "list_plans",
+    "lookup_coupon_redemption",
+    "lookup_paid_signup",
+    "lookup_plan_change",
+    "preview_coupon",
+    "preview_paid_signup",
+    "preview_plan_change",
+    "redeem_coupon",
+    "subscribe_now",
+    "subscription_link",
+]
 
 
 async def get_billing_me(
@@ -184,63 +196,6 @@ def subscription_link() -> LinkToolResponse:
     return LinkToolResponse(
         message=f"Manage your subscription on the Settings page: {url}", url=url
     )
-
-
-async def list_plans(gateway: BillingGateway) -> PlansListResponse:
-    """
-    Return the configured Plans, in settings order, with their current prices.
-    A configured Plan the provider can't resolve is left out and logged, so one
-    misconfigured key doesn't hide the others.
-    """
-    keys = settings.BILLING_PLAN_KEYS
-    resolved = {plan.key: plan for plan in await gateway.list_plans(keys)}
-    for key in keys:
-        if key not in resolved:
-            logger.error("Configured Plan %s has no active recurring price in Stripe", key)
-    return PlansListResponse(
-        coupons_enabled=coupon_service.coupons_available(settings),
-        data=[
-            PlanResponse(
-                key=plan.key,
-                product_name=plan.product_name,
-                amount=plan.amount,
-                currency=plan.currency,
-                interval=plan.interval,
-                interval_count=plan.interval_count,
-            )
-            for key in keys
-            if (plan := resolved.get(key))
-        ],
-        terms_version=TERMS_VERSION if service.requires_terms_acceptance() else None,
-        allowance=OfferedAllowanceResponse(**asdict(limits(trial=False))),
-        trial=_offered_trial(),
-        top_up=await _offered_top_up(gateway),
-    )
-
-
-async def _top_up_price(gateway: BillingGateway) -> Optional[OneOffPrice]:
-    """The Top-up's price, or None where the Instance sells no Top-ups."""
-    key = settings.BILLING_TOP_UP_KEY if sells_top_ups() else None
-    if key is None:
-        return None
-    price = await gateway.get_one_off_price(key)
-    if price is None:
-        logger.error("Configured Top-up %s has no active one-off price in Stripe", key)
-    return price
-
-
-async def _offered_top_up(gateway: BillingGateway) -> Optional[TopUpOfferResponse]:
-    price = await _top_up_price(gateway)
-    if price is None:
-        return None
-    return TopUpOfferResponse(amount=price.amount, currency=price.currency, **asdict(top_up_pack()))
-
-
-def _offered_trial() -> Optional[OfferedTrialResponse]:
-    days = settings.BILLING_TRIAL_PERIOD_DAYS
-    if days == 0:
-        return None
-    return OfferedTrialResponse(days=days, **asdict(limits(trial=True)))
 
 
 async def _ensure_stripe_customer(db: AsyncSession, gateway: BillingGateway, user: User) -> str:
@@ -555,7 +510,7 @@ async def create_top_up_checkout(
     if terms_apply:
         await _record_terms_acceptance(db, user)
 
-    price = await _top_up_price(gateway)
+    price = await top_up_price(gateway)
     if price is None:
         raise BillingProviderError("The configured Top-up has no active one-off price")
     user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
