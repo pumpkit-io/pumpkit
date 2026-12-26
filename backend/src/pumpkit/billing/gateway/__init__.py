@@ -20,7 +20,6 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Any, Callable, Optional, Sequence, TypeVar, cast, get_args
-from urllib.parse import urlsplit
 
 import stripe
 from starlette.concurrency import run_in_threadpool
@@ -29,6 +28,12 @@ from stripe.params.billing_portal import SessionCreateParams as PortalSessionCre
 from stripe.params.checkout import SessionCreateParams as CheckoutSessionCreateParams
 
 from pumpkit.billing.allowance import months_after
+from pumpkit.billing.gateway.checkout_parameters import (
+    TOP_UP_METADATA,
+    checkout_parameters,
+    legacy_paid_signup_parameters_match,
+    seller_params,
+)
 from pumpkit.billing.gateway.errors import (
     BillingProviderError,
     CheckoutNotCreated,
@@ -49,7 +54,7 @@ from pumpkit.billing.gateway.types import (
     WebhookEvent,
 )
 from pumpkit.billing.subscription_status import SubscriptionStatus
-from pumpkit.core.config import BILLING_PAGE, settings
+from pumpkit.core.config import settings
 from pumpkit.core.logging import logger
 from pumpkit.core.time import Clock, system_clock
 
@@ -79,97 +84,6 @@ __all__ = [
     "legacy_paid_signup_parameters_match",
     "stripe_client",
 ]
-
-
-def checkout_parameters(
-    *,
-    kind: str,
-    customer_id: str,
-    user_id: str,
-    price_id: str,
-    trial_days: Optional[int] = None,
-    operation_id: Optional[str] = None,
-    first_payment_at: Optional[datetime] = None,
-    expires_at: Optional[datetime] = None,
-    seller_managed: Optional[bool] = None,
-    billing_return_url: Optional[str] = None,
-) -> dict[str, Any]:
-    params: dict[str, Any] = {
-        "mode": "payment" if kind == "top_up" else "subscription",
-        "customer": customer_id,
-        "client_reference_id": user_id,
-        "line_items": [{"price": price_id, "quantity": 1}],
-        **_seller_params(seller_managed),
-    }
-    if kind == "subscription":
-        params.update(
-            success_url=settings.stripe_checkout_success_url(),
-            cancel_url=settings.stripe_checkout_cancel_url(),
-            allow_promotion_codes=True,
-        )
-        if trial_days is not None:
-            params["subscription_data"] = {"trial_period_days": trial_days}
-    elif kind == "top_up":
-        params.update(
-            metadata=dict(_TOP_UP_METADATA),
-            success_url=settings.stripe_top_up_success_url(),
-            cancel_url=settings.billing_page_url(),
-        )
-    else:
-        if first_payment_at is None or expires_at is None or operation_id is None:
-            raise ValueError("Paid signup parameters are incomplete")
-        metadata = {"pumpkit_paid_signup": operation_id}
-        params.update(
-            metadata=metadata,
-            subscription_data={
-                "trial_end": int(first_payment_at.timestamp()),
-                "metadata": metadata,
-            },
-            expires_at=int(expires_at.timestamp()),
-            success_url=billing_return_url or settings.billing_page_url(),
-            cancel_url=billing_return_url or settings.billing_page_url(),
-        )
-    return params
-
-
-def legacy_paid_signup_parameters_match(
-    parameters: dict[str, Any],
-    *,
-    user_id: str,
-    customer_id: str,
-    operation_id: str,
-    offer: dict,
-) -> bool:
-    try:
-        managed = parameters["managed_payments"]["enabled"]
-        destination = parameters["success_url"]
-        if not isinstance(managed, bool) or not isinstance(destination, str):
-            return False
-        parsed = urlsplit(destination)
-        if (
-            parsed.scheme not in {"http", "https"}
-            or not parsed.netloc
-            or parsed.username
-            or parsed.password
-            or parsed.path != BILLING_PAGE
-            or parsed.query
-            or parsed.fragment
-        ):
-            return False
-        expected = checkout_parameters(
-            kind="arranged_paid_signup",
-            customer_id=customer_id,
-            user_id=user_id,
-            operation_id=operation_id,
-            price_id=offer["price_id"],
-            first_payment_at=datetime.fromisoformat(offer["first_payment_at"]),
-            expires_at=datetime.fromisoformat(offer["checkout_expires_at"]),
-            seller_managed=managed,
-            billing_return_url=destination,
-        )
-        return parameters == expected
-    except (KeyError, TypeError, ValueError):
-        return False
 
 
 def _hosted_checkout(data: dict[str, Any]) -> HostedCheckout:
@@ -353,10 +267,6 @@ def _object_id(field: Any) -> Optional[str]:
     return None
 
 
-# Marks the Checkouts that buy a Top-up among a customer's Checkouts.
-_TOP_UP_METADATA = {"pumpkit_purchase": "top_up"}
-
-
 def _one_off_price(price: dict[str, Any]) -> Optional[OneOffPrice]:
     if (
         not price.get("lookup_key")
@@ -377,7 +287,7 @@ def _top_up_purchase(session: dict[str, Any]) -> Optional[TopUpPurchase]:
     metadata = session.get("metadata") or {}
     if (
         session.get("mode") != "payment"
-        or metadata.get("pumpkit_purchase") != _TOP_UP_METADATA["pumpkit_purchase"]
+        or metadata.get("pumpkit_purchase") != TOP_UP_METADATA["pumpkit_purchase"]
         or session.get("payment_status") != "paid"
     ):
         return None
@@ -405,21 +315,6 @@ def _webhook_event(event: dict[str, Any]) -> WebhookEvent:
         )
     except (KeyError, TypeError, AttributeError) as error:
         raise WebhookSignatureError("Webhook payload is not an event") from error
-
-
-def _seller_params(managed: Optional[bool] = None) -> CheckoutSessionCreateParams:
-    """Seller-specific Checkout parameters, including frozen historical inputs."""
-    managed_payments = settings.STRIPE_MANAGED_PAYMENTS if managed is None else managed
-    if managed_payments:
-        # Stripe collects tax, VAT IDs and the address itself, and refuses the settings below.
-        return {"managed_payments": {"enabled": True}}
-    return {
-        "automatic_tax": {"enabled": True},
-        "tax_id_collection": {"enabled": True},
-        "customer_update": {"address": "auto", "name": "auto"},
-        # Stripe turns Managed Payments on by default for new accounts, so seller mode turns it off.
-        "managed_payments": {"enabled": False},
-    }
 
 
 _T = TypeVar("_T")
@@ -571,7 +466,7 @@ class StripeBillingGateway:
             "success_url": settings.stripe_checkout_success_url(),
             "cancel_url": settings.stripe_checkout_cancel_url(),
             "allow_promotion_codes": True,
-            **_seller_params(),
+            **seller_params(),
         }
         if trial_period_days is not None:
             params["subscription_data"] = {"trial_period_days": trial_period_days}
@@ -606,7 +501,7 @@ class StripeBillingGateway:
             "expires_at": int(expires_at.timestamp()),
             "success_url": settings.billing_page_url(),
             "cancel_url": settings.billing_page_url(),
-            **_seller_params(),
+            **seller_params(),
         }
         session = await self._call(
             "create the paid signup Checkout",
@@ -918,10 +813,10 @@ class StripeBillingGateway:
             "customer": customer_id,
             "client_reference_id": user_id,
             "line_items": [{"price": price_id, "quantity": 1}],
-            "metadata": _TOP_UP_METADATA,
+            "metadata": TOP_UP_METADATA,
             "success_url": settings.stripe_top_up_success_url(),
             "cancel_url": settings.billing_page_url(),
-            **_seller_params(),
+            **seller_params(),
         }
         session = await self._call(
             "create a Top-up Checkout", lambda: self._client.v1.checkout.sessions.create(params)
