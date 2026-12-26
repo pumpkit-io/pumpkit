@@ -1,4 +1,3 @@
-import hashlib
 from datetime import datetime
 from typing import Any, Optional
 
@@ -31,19 +30,20 @@ from pumpkit.billing.mediator.paid_signup_requests import (
     preview_paid_signup,
 )
 from pumpkit.billing.mediator.plan_catalog import list_plans
+from pumpkit.billing.mediator.plan_change_requests import (
+    create_plan_change,
+    lookup_plan_change,
+    preview_plan_change,
+)
 from pumpkit.billing.mediator.webhooks import handle_webhook
-from pumpkit.billing.models import PlanChange
 from pumpkit.billing.schemas import (
     BillingMeResponse,
     BillingPortalResponse,
     BillingSubscriptionResponse,
     FreeAccessCoverageResponse,
-    PlanChangePreviewResponse,
-    PlanChangeRequest,
-    PlanChangeResponse,
 )
 from pumpkit.core.config import BILLING_PAGE, settings
-from pumpkit.core.errors import ConflictError, NotFoundError, RefusalError
+from pumpkit.core.errors import ConflictError, RefusalError
 from pumpkit.core.schemas import LinkToolResponse
 from pumpkit.core.time import Clock, as_utc, system_clock
 
@@ -293,75 +293,3 @@ async def cancel_renewal(
         )
     await db.commit()
     return await get_billing_me(db, user, now=clock())
-
-
-async def preview_plan_change(
-    db: AsyncSession, gateway: BillingGateway, user: User, *, plan_key: str, clock: Clock
-) -> PlanChangePreviewResponse:
-    user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-    return await plan_changes.preview(db, gateway, user=user, plan_key=plan_key, now=clock())
-
-
-async def create_plan_change(
-    db: AsyncSession,
-    gateway: BillingGateway,
-    user: User,
-    *,
-    request: PlanChangeRequest,
-    clock: Clock,
-) -> PlanChangeResponse:
-    user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-    try:
-        operation = await plan_changes.find(db, user_id=user.id, operation_id=request.operation_id)
-    except NotFoundError:
-        operation = await plan_changes.prepare(db, gateway, user=user, request=request, now=clock())
-        # Accepted future price and exact date must survive any provider mutation.
-        await db.commit()
-    if (
-        operation.revision_digest
-        != hashlib.sha256(request.revision.get_secret_value().encode()).hexdigest()
-    ):
-        raise ConflictError("This operation belongs to another plan offer. Check its status.")
-    return await _recover_plan_change(db, gateway, user=user, operation=operation, clock=clock)
-
-
-async def lookup_plan_change(
-    db: AsyncSession, gateway: BillingGateway, user: User, *, operation_id: str, clock: Clock
-) -> PlanChangeResponse:
-    user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-    operation = await plan_changes.find(db, user_id=user.id, operation_id=operation_id)
-    return await _recover_plan_change(db, gateway, user=user, operation=operation, clock=clock)
-
-
-async def _recover_plan_change(
-    db: AsyncSession, gateway: BillingGateway, *, user: User, operation: PlanChange, clock: Clock
-) -> PlanChangeResponse:
-    user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-    operation = await plan_changes.find(db, user_id=user.id, operation_id=operation.operation_id)
-    answer = await plan_changes.reconcile(
-        db, gateway, user=user, operation=operation, clock=clock, mutate=False
-    )
-    if operation.status == "pending":
-        prior_unknown = operation.attempted_at is not None
-        operation.attempted_at = operation.attempted_at or clock()
-        operation.dispatch_count += 1
-        dispatch_count = operation.dispatch_count
-        # Keep uncertainty before dispatch; a newer claim makes this owner stale even if it never sent.
-        await db.commit()
-        user = await users_service.require_locked_user(db, user_id=user.id, clock=clock)
-        operation = await plan_changes.find(
-            db, user_id=user.id, operation_id=operation.operation_id
-        )
-        if operation.status != "pending" or operation.dispatch_count != dispatch_count:
-            return plan_changes.response(operation)
-        answer = await plan_changes.reconcile(
-            db,
-            gateway,
-            user=user,
-            operation=operation,
-            clock=clock,
-            dispatch=True,
-            prior_unknown=prior_unknown,
-        )
-    await db.commit()
-    return answer
