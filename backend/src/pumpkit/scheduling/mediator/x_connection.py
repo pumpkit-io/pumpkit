@@ -1,4 +1,4 @@
-"""The User's X connection, read with the Scheduled posts waiting on it."""
+"""The User's X connection: reading it, completing its authorization and publishing on it."""
 
 from datetime import datetime
 

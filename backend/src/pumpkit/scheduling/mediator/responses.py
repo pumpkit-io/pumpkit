@@ -22,8 +22,6 @@ from pumpkit.scheduling.schemas import (
 
 # Where the User sees their Posts; one Post's page is under it.
 POSTS_PAGE = "/posts"
-
-
 BRIEFS_PAGE = "/briefs"
 
 
@@ -38,7 +36,7 @@ def x_post_url(x_post_id: Optional[str]) -> Optional[str]:
     return f"https://x.com/i/web/status/{x_post_id}" if x_post_id else None
 
 
-def posting(scheduled_post: ScheduledPost, *, now: datetime) -> bool:
+def is_scheduled_post_posting(scheduled_post: ScheduledPost, *, now: datetime) -> bool:
     return is_posting(
         scheduled_post.state,
         publish_at=scheduled_post.publish_at,
@@ -77,7 +75,7 @@ def scheduled_post_response(
         else None,
         share_with_followers=scheduled_post.share_with_followers,
         created_at=as_utc(scheduled_post.created_at),
-        posting=posting(scheduled_post, now=now),
+        posting=is_scheduled_post_posting(scheduled_post, now=now),
     )
 
 

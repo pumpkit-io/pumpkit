@@ -17,8 +17,8 @@ from pumpkit.posts.writing_state import writing_state
 from pumpkit.scheduling import reach_warnings, service
 from pumpkit.scheduling.mediator.responses import (
     community_response,
+    is_scheduled_post_posting,
     own_timing_warnings,
-    posting,
     scheduled_post_response,
     timing_warnings,
     warning_responses,
@@ -151,7 +151,7 @@ def _scheduled_post_summary(
         share_with_followers=scheduled_post.share_with_followers,
         failed_reason=scheduled_post.failed_reason,
         x_post_url=x_post_url(scheduled_post.parts[0].x_post_id),
-        posting=posting(scheduled_post, now=now),
+        posting=is_scheduled_post_posting(scheduled_post, now=now),
     )
 
 
