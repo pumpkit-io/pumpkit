@@ -7,7 +7,7 @@ import type { PlanCatalogState } from '@/components/blocks/use-plan-catalog';
 import type { Plan, PlanCatalog } from '@/services/billingService';
 import { OfferLineContent } from '@/features/billing/OfferLineContent';
 import { offerLines, trialLine } from '@/features/billing/planOffer';
-import { billingPeriod, isBilledEvery, savingPercent } from '@/features/billing/planPrice';
+import { intervalLabel, isBilledEvery, savingPercent } from '@/features/billing/planPrice';
 import { track } from '@/lib/analytics';
 import { formatPrice } from '@/lib/money';
 import { useOnceVisible } from '@/lib/useOnceVisible';
@@ -35,7 +35,7 @@ function PriceLine({ plan }: { plan: Plan }) {
       <span className="text-[2.625rem] font-semibold leading-tight tracking-tight text-foreground">
         {formatPrice(plan.amount, plan.currency)}
       </span>{' '}
-      {plan.intervalCount === 1 ? 'a' : 'every'} {billingPeriod(plan.interval, plan.intervalCount)}
+      {plan.intervalCount === 1 ? 'a' : 'every'} {intervalLabel(plan.interval, plan.intervalCount)}
     </p>
   );
 }

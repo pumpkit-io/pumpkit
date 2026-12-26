@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { formatAmount } from '@/lib/money';
-import { billingPeriod } from './planPrice';
+import { intervalLabel } from './planPrice';
 
 interface PlanCardProps {
   title: string;
@@ -50,5 +50,5 @@ export function recurringLabel(
   interval: string,
   count: number,
 ): string {
-  return `${formatAmount(amount, currency)} / ${billingPeriod(interval, count)}`;
+  return `${formatAmount(amount, currency)} / ${intervalLabel(interval, count)}`;
 }

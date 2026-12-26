@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Plan } from '@/services/billingService';
-import { billingPeriod, isBilledEvery, savingPercent } from './planPrice';
+import { intervalLabel, isBilledEvery, savingPercent } from './planPrice';
 
 const MONTHLY: Plan = {
   key: 'monthly',
@@ -32,10 +32,10 @@ describe('savingPercent', () => {
   });
 });
 
-describe('billingPeriod', () => {
+describe('intervalLabel', () => {
   it('names one interval alone and counts several', () => {
-    expect(billingPeriod('month', 1)).toBe('month');
-    expect(billingPeriod('month', 3)).toBe('3 months');
+    expect(intervalLabel('month', 1)).toBe('month');
+    expect(intervalLabel('month', 3)).toBe('3 months');
   });
 });
 

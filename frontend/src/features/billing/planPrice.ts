@@ -5,7 +5,7 @@ export function isBilledEvery(plan: Plan, interval: 'month' | 'year'): boolean {
 }
 
 /** "month" or "3 months". */
-export function billingPeriod(interval: string, count: number): string {
+export function intervalLabel(interval: string, count: number): string {
   return count === 1 ? interval : `${count} ${interval}s`;
 }
 
