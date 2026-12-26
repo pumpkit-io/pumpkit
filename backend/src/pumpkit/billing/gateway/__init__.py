@@ -8,7 +8,7 @@ touches the database: persisting results is the callers' job.
 A provider failure is a `BillingProviderError` (a 502 with an `error_id`); a
 webhook that fails verification is a `WebhookSignatureError`, the sender's fault.
 
-`StripeBillingGateway` is the only Stripe SDK user; tests swap in `FakeBillingGateway`.
+Only `StripeBillingGateway` calls Stripe; tests swap in `FakeBillingGateway`.
 """
 
 from functools import lru_cache

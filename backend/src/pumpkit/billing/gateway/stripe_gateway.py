@@ -1,4 +1,4 @@
-"""The Stripe adapter, and the only Stripe SDK user."""
+"""The Stripe adapter, and the only module that calls Stripe."""
 
 import asyncio
 from datetime import datetime
