@@ -19,12 +19,7 @@ import pumpkit.posts.version_writing as version_writing
 import pumpkit.x_connection.service as x_connections_service
 from pumpkit.auth.models import User
 from pumpkit.auth.service.sessions import may_hold_session
-from pumpkit.authors.x_reader import (
-    CommunityNotFoundError,
-    XReader,
-    XReaderError,
-    XReaderNotConfiguredError,
-)
+from pumpkit.authors.x_reader import XReader
 from pumpkit.billing.allowance import COUNT_NOUNS, check_publishes_before_end
 from pumpkit.billing.dependencies import SUBSCRIPTION_NEEDED
 from pumpkit.billing.models import AllowanceCount
@@ -52,8 +47,13 @@ from pumpkit.posts.schemas import MEDIA_RATE, IdeaResponse, MediaResponse, TextR
 from pumpkit.posts.writing.post_writing import revise_version
 from pumpkit.posts.writing.versions import WrittenVersion
 from pumpkit.posts.writing_state import is_writing, writing_state
-from pumpkit.scheduling import communities, publish, reach_warnings, rules, service, top_up_charges
+from pumpkit.scheduling import publish, reach_warnings, rules, service, top_up_charges
 from pumpkit.scheduling.communities import Community, Destination
+from pumpkit.scheduling.mediator.community_lookups import (
+    list_past_communities,
+    look_up_community,
+    resolve_community,
+)
 from pumpkit.scheduling.mediator.responses import (
     BRIEFS_PAGE,
     POSTS_PAGE,
@@ -94,9 +94,7 @@ from pumpkit.scheduling.schemas import (
     AllowanceUsageResponse,
     BriefDetailResponse,
     BriefPostDetailResponse,
-    CommunityResponse,
     IdeaDetailResponse,
-    PastCommunitiesResponse,
     PlacedMediaResponse,
     PostCountsResponse,
     PostDetailResponse,
@@ -161,36 +159,6 @@ __all__ = [
 
 # Under the API URL; what follows it is a one-time upload link's token.
 UPLOAD_LINKS_PATH = "/media-uploads"
-
-
-async def look_up_community(reader: XReader, pasted: str) -> CommunityResponse:
-    """The pasted Community with its name on X, or with no name when X can't be read."""
-    community = await _community(reader, pasted)
-    return community_response(community.id, community.name)
-
-
-async def _community(reader: XReader, pasted: str) -> Community:
-    community_id = communities.community_id_from(pasted)
-    try:
-        name: Optional[str] = (await reader.fetch_community(community_id)).name
-    except CommunityNotFoundError:
-        raise NotFoundError("X has no community with that ID. Check the URL.") from None
-    except XReaderNotConfiguredError:
-        name = None
-    except XReaderError as error:
-        # The name is only a label, so a failed read mustn't stop the User posting.
-        logger.warning("Looking up Community %s failed: %s", community_id, error)
-        name = None
-    return Community(id=community_id, name=name)
-
-
-async def list_past_communities(db: AsyncSession, user: User) -> PastCommunitiesResponse:
-    """Only the connected X account's: membership in a Community belongs to the X account."""
-    connection = await x_connections_service.get_connection(db, user_id=user.id)
-    if connection is None:
-        return PastCommunitiesResponse(data=[])
-    past = await service.past_communities(db, user_id=user.id, x_user_id=connection.x_user_id)
-    return PastCommunitiesResponse(data=[community_response(c.id, c.name) for c in past])
 
 
 def _growing(
@@ -350,7 +318,9 @@ async def create_scheduled_post(
     await _check_media(db, media, user_id=user.id, first_reply=post.text_first_reply)
     publish_at = now if new.publish_now else rules.check_publish_at(new.publish_at, now=now)
     await check_x_posts_room(db, user_id=user.id, publish_at=publish_at, parts=parts, now=now)
-    community = await _community(reader, new.community) if new.community is not None else None
+    community = (
+        await resolve_community(reader, new.community) if new.community is not None else None
+    )
     try:
         scheduled_post = await service.create(
             db,
@@ -640,7 +610,7 @@ async def _destination_after_edit(
     community: Optional[Community]
     match change:
         case ToCommunity(pasted=pasted):
-            community = await _community(reader, pasted)
+            community = await resolve_community(reader, pasted)
         case ToProfile():
             community = None
         case KeepDestination():
