@@ -1,4 +1,4 @@
-// The dev stack's Stripe, scoped to billing/gateway/stripe_gateway.py's calls (docs/agents/dev-stack.md).
+// The dev stack's Stripe, scoped to billing/gateway.py's calls (docs/agents/dev-stack.md).
 // emulate loads it with Node's type stripping, so it keeps to erasable TypeScript and Node built-ins.
 
 import { createHmac } from 'node:crypto';

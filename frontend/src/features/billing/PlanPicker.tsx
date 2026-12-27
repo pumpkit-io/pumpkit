@@ -9,21 +9,30 @@ import type { BillingData } from './BillingProvider';
 import { OfferLineContent } from './OfferLineContent';
 import { PlanCard, recurringLabel } from './PlanCard';
 import { offerLines } from './planOffer';
-import { isBilledEvery, savingPercent } from './planPrice';
 import { acceptsAll, NOTHING_ACCEPTED } from './termsAcceptance';
 import { TermsAcceptanceFields } from './TermsAcceptanceFields';
 
+function monthsIn(plan: Plan): number | null {
+  if (plan.interval === 'month') return plan.intervalCount;
+  if (plan.interval === 'year') return 12 * plan.intervalCount;
+  return null;
+}
+
 /** "Monthly" or "Yearly", since the Plans may share one product name; else the product's name. */
 function planTitle(plan: Plan): string {
-  if (isBilledEvery(plan, 'month')) return 'Monthly';
-  if (isBilledEvery(plan, 'year')) return 'Yearly';
+  if (plan.intervalCount === 1 && plan.interval === 'month') return 'Monthly';
+  if (plan.intervalCount === 1 && plan.interval === 'year') return 'Yearly';
   return plan.productName;
 }
 
 /** What `plan` saves over paying `monthly` for as long, e.g. "Saves 17% vs monthly". */
 function savingOver(plan: Plan, monthly: Plan | undefined): string | undefined {
-  const percent = monthly ? savingPercent(plan, monthly) : null;
-  return percent !== null ? `Saves ${percent}% vs monthly` : undefined;
+  const months = monthsIn(plan);
+  if (!monthly || plan === monthly || months === null || plan.currency !== monthly.currency) {
+    return undefined;
+  }
+  const percent = Math.round((1 - plan.amount / (monthly.amount * months)) * 100);
+  return percent > 0 ? `Saves ${percent}% vs monthly` : undefined;
 }
 
 /**
@@ -45,7 +54,7 @@ export function PlanPicker({
   const purchasesAvailable = data.me.purchasesAvailable && !paused;
   const hasTerms = data.termsVersion !== null;
   const accepted = !hasTerms || acceptsAll(acceptance);
-  const monthly = data.plans.find((plan) => isBilledEvery(plan, 'month'));
+  const monthly = data.plans.find((plan) => plan.interval === 'month' && plan.intervalCount === 1);
   const offer = offerLines(data.allowance, data.me.trialDays === null ? null : data.trial);
 
   const subscribe = async (planKey: string) => {

@@ -3,7 +3,13 @@ import { useSubscribed } from '@/features/billing/useSubscribed';
 import { useInstance } from '@/features/instance/useInstance';
 import { useXConnectionContext } from '@/features/xConnection/useXConnectionContext';
 import { useProfile } from '@/pages/layout/ProfileContext';
-import { initials } from '@/lib/initials';
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  const first = parts[0]?.[0] ?? '';
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
+  return (first + last).toUpperCase() || '•';
+}
 
 /** Who is signed in, which X account they post as and their Plan, as a link to Settings. */
 export function UserCard() {
