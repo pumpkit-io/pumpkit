@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
-import { initials } from '@/lib/initials';
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  const first = parts[0]?.[0] ?? '';
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
+  return (first + last).toUpperCase() || '•';
+}
 
 /**
  * A photo, or initials on the accent tint while it loads, when it fails, or when there is none.

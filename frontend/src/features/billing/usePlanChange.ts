@@ -2,13 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { storageKey } from '@/lib/storage';
 import { errorMessage, errorStatus } from '@/services/apiErrors';
 import { billingService, type PlanChange, type PlanChangeRequest } from '@/services/billingService';
-import { readSavedRequest } from './savedRequest';
 
 function savedRequest(): PlanChangeRequest | null {
-  return readSavedRequest<PlanChangeRequest>(
-    'plan-change',
-    (request) => typeof request.operationId === 'string' && typeof request.revision === 'string',
-  );
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(storageKey('plan-change')) ?? 'null');
+    if (!value || typeof value !== 'object') return null;
+    const request = value as PlanChangeRequest;
+    return typeof request.operationId === 'string' && typeof request.revision === 'string'
+      ? request
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export function usePlanChange(accountOperationId?: string | null) {
