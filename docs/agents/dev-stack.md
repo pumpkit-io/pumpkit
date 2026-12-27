@@ -16,14 +16,14 @@ Emulator state resets to its config whenever `up` starts an Emulator, so on the 
 
 - Retained inactive Google adapter tests: route `google.emulate.pumpkit`; `up` sets `GOOGLE_ISSUER` (browser-facing, also the token issuer) and `GOOGLE_API_URL` (server-to-server), with throwaway `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; no webhooks; `GET /o/oauth2/v2/auth` lists the seeded users; `emulate.config.ts` seeds the user `test@example.com`, beside emulate's own `testuser@gmail.com`.
 - X: custom service `pumpkit-x.emulate.pumpkit`. `up` sets paired `X_AUTHORIZE_URL` (browser-facing) and `X_API_URL` (server-to-server), with throwaway X client credentials. Authorization validates the registered local callback, state and S256 PKCE; codes and refresh tokens are single-use. Seeded accounts include Ada, Grace, Leaver (the account deletion journey's own), one account without confirmed email, and the browser fixtures. Ada and the E2E user have a bio, location and website, which `users/me` returns when asked for `description`, `location` and `url`. `GET /_pumpkit/events` reports only operation kinds (a revoked grant included) and fake user IDs; `/_emulate` is its Inspector. No webhooks. Unsupported publishing/media calls return a local refusal rather than reaching X.
-- Stripe: a custom Emulator, `emulators/stripe.ts`, serving only the calls `backend/src/pumpkit/billing/gateway.py` makes. emulate refuses a custom service named after its built-in `stripe`, so the route is `pumpkit-stripe.emulate.pumpkit`.
+- Stripe: a custom Emulator, `emulators/stripe.ts`, serving only the calls `backend/src/pumpkit/billing/gateway/stripe_gateway.py` makes. emulate refuses a custom service named after its built-in `stripe`, so the route is `pumpkit-stripe.emulate.pumpkit`.
   - `up` sets `STRIPE_API_URL`, `STRIPE_WEBHOOK_URL` and `STRIPE_WEBHOOK_SECRET`, with throwaway `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY`, and `BILLING_PLAN_KEYS` and `BILLING_TOP_UP_KEY` set to the seeded lookup keys.
   - It delivers signed webhooks to `http://backend:8000/api/v1/stripe/webhook`. `GET /_pumpkit/webhook-deliveries` lists each delivery, its customer and the status the backend answered; `/_emulate` is its Inspector.
   - `emulate.config.ts` seeds the Plans `pumpkit_pro_monthly` and `pumpkit_pro_yearly`, the Top-up `pumpkit_top_up`, and the customers and Subscriptions that `e2e/seed/seed_user.py` and `onboarding_user.py` link their Users to (`cus_e2e` with `sub_e2e`).
   - Its Checkout and billing portal are pages of its own: Pay completes a Checkout and Cancel sets a Subscription's `cancel_at`, each sending its webhooks before the browser returns to Pumpkit. Every payment succeeds.
   - It has no clock: a Trial stays a Trial and a `cancel_at` never cancels until something calls the API.
   - `STRIPE_MANAGED_PAYMENTS=true scripts/dev-stack up` runs the stack in Managed Payments mode. Like Stripe, the Emulator then refuses a Checkout that also sends `automatic_tax`, `tax_id_collection` or `customer_update`.
-  - When `gateway.py` starts a new Stripe call, add the route to `emulators/stripe.ts`, or the dev stack answers it with a 404.
+  - When `stripe_gateway.py` starts a new Stripe call, add the route to `emulators/stripe.ts`, or the dev stack answers it with a 404.
 
 ## Safe mode
 
